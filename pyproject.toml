@@ -1,7 +1,7 @@
 [project]
 name = "spotify-exporter"
 version = "0.1.0"
-description = "A multi-interface tool (CLI, TUI, Web) to export Spotify data"
+description = "A multi-interface tool (CLI, TUI, Web, GUI) to export Spotify data"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
@@ -12,12 +12,14 @@ dependencies = [
     "uvicorn>=0.30.0",
     "textual>=0.70.0",
     "httpx>=0.27.0",
+    "pyside6>=6.7.0",
 ]
 
 [project.scripts]
 spotify-cli = "spotify_exporter.cli:main"
 spotify-tui = "spotify_exporter.tui:main"
 spotify-web = "spotify_exporter.web:main"
+spotify-gui = "spotify_exporter.gui:main"
 
 [build-system]
 requires = ["hatchling"]
@@ -46,17 +48,8 @@ mypy_path = "src"
 explicit_package_bases = true
 
 [[tool.mypy.overrides]]
-module = ["spotipy.*", "textual.*", "uvicorn.*"]
+module = ["spotipy.*", "textual.*", "uvicorn.*", "PySide6.*"]
 ignore_missing_imports = true
-
-[dependency-groups]
-dev = [
-    "pre-commit>=4.6.0",
-    "pyright>=1.1.410",
-    "pytest>=9.0.3",
-    "pytest-asyncio>=1.4.0",
-    "pytest-playwright>=0.8.0",
-]
 
 [tool.pyright]
 include = ["src"]

@@ -68,3 +68,9 @@ curl -X POST "http://127.0.0.1:8000/api/export" \
 
 ## First Run Authentication
 On your first run of *any* of the interfaces, a browser window will open asking you to authorize the app to access your Spotify account. After authorization, it will redirect you to a `localhost` URL. The system captures this automatically.
+
+### 4. GUI (Native Graphical User Interface)
+A cross-platform native-looking window built with PySide6 (Qt).
+```bash
+uv run spotify-gui
+```
