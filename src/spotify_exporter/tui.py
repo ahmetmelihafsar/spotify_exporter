@@ -1,0 +1,125 @@
+from textual import work
+from textual.app import App, ComposeResult
+from textual.containers import Container, Vertical
+from textual.widgets import Button, Footer, Header, Input, Log, Select, Static
+from textual.worker import get_current_worker
+
+from spotify_exporter.core import ExportRequest, SpotifyExporterCore
+
+
+class SpotifyExporterTUI(App[None]):
+    """A Textual TUI for exporting Spotify data."""
+
+    CSS = """
+    Screen {
+        layout: vertical;
+    }
+
+    #main-container {
+        padding: 1 2;
+        layout: vertical;
+        height: 100%;
+    }
+
+    .row {
+        height: auto;
+        margin-bottom: 1;
+    }
+
+    #log-view {
+        height: 1fr;
+        border: solid green;
+        margin-top: 1;
+    }
+    """
+
+    BINDINGS = [
+        ("q", "quit", "Quit"),
+    ]
+
+    def compose(self) -> ComposeResult:
+        yield Header()
+        with Container(id="main-container"):
+            yield Static("Select Data Type:")
+            yield Select(
+                [
+                    ("Liked Songs", "liked_songs"),
+                    ("Playlists", "playlists"),
+                    ("Top Tracks", "top_tracks"),
+                    ("Top Artists", "top_artists"),
+                    ("Everything", "all"),
+                ],
+                id="select_data",
+            )
+
+            yield Static("Select Format:")
+            yield Select(
+                [
+                    ("CSV", "csv"),
+                    ("JSON", "json"),
+                    ("Both", "both"),
+                ],
+                id="select_format",
+                value="csv",
+            )
+
+            yield Static("Output Directory:")
+            yield Input(value="exports", id="input_out_dir")
+
+            with Vertical(classes="row"):
+                yield Button("Export Data", id="btn_export", variant="primary")
+
+            yield Log(id="log-view", highlight=True)
+
+        yield Footer()
+
+    @work(exclusive=True, thread=True)
+    def do_export(self, req: ExportRequest) -> None:
+        worker = get_current_worker()
+        core = SpotifyExporterCore()
+
+        self.call_from_thread(self.log_message, "Authenticating and fetching data...")
+
+        try:
+            messages = core.execute_export(req)
+            for msg in messages:
+                if not worker.is_cancelled:
+                    self.call_from_thread(self.log_message, msg)
+        except Exception as e:
+            self.call_from_thread(self.log_message, f"An error occurred: {e}")
+
+    def log_message(self, message: str) -> None:
+        log_widget = self.query_one("#log-view", Log)
+        log_widget.write_line(message)
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        if event.button.id == "btn_export":
+            data_sel = self.query_one("#select_data", Select)
+            format_sel = self.query_one("#select_format", Select)
+            out_input = self.query_one("#input_out_dir", Input)
+
+            data_val = data_sel.value
+            format_val = format_sel.value
+            out_val = out_input.value
+
+            if not data_val:
+                self.log_message("Please select a data type!")
+                return
+
+            req = ExportRequest(
+                data_type=data_val,  # type: ignore
+                format=format_val,  # type: ignore
+                out_dir=out_val,
+            )
+
+            self.log_message(f"Starting export: {data_val} -> {format_val} at '{out_val}'")
+            self.do_export(req)
+
+
+def main() -> None:
+    app = SpotifyExporterTUI()
+    app.run()
+
+
+if __name__ == "__main__":
+    main()
