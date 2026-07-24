@@ -47,3 +47,16 @@ def test_export_api_auth_failure(mock_execute):
     # In web.py we raise a 401 if 'Could not authenticate' is in the messages
     assert response.status_code == 401
     assert "authentication failed" in response.json()["detail"].lower()
+
+
+@patch("spotify_exporter.core.SpotifyExporterCore.execute_export")
+def test_export_api_internal_failure(mock_execute):
+    mock_execute.side_effect = RuntimeError("Spotify API unavailable")
+
+    response = client.post(
+        "/api/export",
+        json={"data_type": "liked_songs", "format": "json"},
+    )
+
+    assert response.status_code == 500
+    assert response.json()["detail"] == "Spotify API unavailable"

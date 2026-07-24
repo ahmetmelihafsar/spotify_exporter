@@ -17,6 +17,7 @@ def app(qtbot):
 def test_gui_defaults(app):
     assert app.data_combo.currentText() == "liked_songs"
     assert app.format_combo.currentText() == "csv"
+    assert app.time_range_combo.currentText() == "medium_term"
     assert app.out_dir_input.text() == "exports"
 
 

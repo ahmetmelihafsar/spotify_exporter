@@ -13,10 +13,12 @@ async def test_tui_layout():
         # Check initial states of widgets
         data_sel = app.query_one("#select_data", Select)
         format_sel = app.query_one("#select_format", Select)
+        time_range_sel = app.query_one("#select_time_range", Select)
         out_input = app.query_one("#input_out_dir", Input)
 
         assert data_sel is not None
         assert format_sel.value == "csv"
+        assert time_range_sel.value == "medium_term"
         assert out_input.value == "exports"
 
 
@@ -30,6 +32,8 @@ async def test_tui_export_flow(mock_execute):
         # We need to set a value in the data dropdown before clicking export
         data_sel = app.query_one("#select_data", Select)
         data_sel.value = "liked_songs"
+        time_range_sel = app.query_one("#select_time_range", Select)
+        time_range_sel.value = "short_term"
 
         # Click the export button
         await pilot.click("#btn_export")
@@ -47,3 +51,4 @@ async def test_tui_export_flow(mock_execute):
 
         assert called_req.data_type == "liked_songs"
         assert called_req.format == "csv"
+        assert called_req.time_range == "short_term"
