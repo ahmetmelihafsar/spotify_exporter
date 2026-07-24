@@ -1,45 +1,66 @@
-# Spotify Data Exporter Plan
+# Spotify Data Exporter Status and Roadmap
 
-## 1. Goal
-A command-line tool to export a user's Spotify data (playlists, liked songs, top artists/tracks) into easily readable formats like CSV and JSON.
+## Product goal
 
-## 2. Tech Stack
-- **Language**: Python 3.x
-- **Package Manager**: `uv` (for fast virtual environment creation and dependency management)
-- **Libraries**:
-  - `spotipy` (for Spotify Web API interactions)
-  - `python-dotenv` (for managing Spotify API credentials securely)
-  - `loguru` (for rich, structured logging instead of standard print/logging)
-  - Built-in `csv` and `json` modules (for data export)
-  - `argparse` (for the CLI interface)
+Provide one reliable Spotify export engine through command-line, terminal, desktop, and
+local HTTP interfaces. Exported data should be useful in spreadsheets and downstream
+programs without duplicating business logic between interfaces.
 
-## 3. Core Features
-- **Authentication**: OAuth 2.0 flow using `spotipy.SpotifyOAuth`.
-- **Data Fetching**:
-  - Saved Tracks (Liked Songs)
-  - User's Playlists and the tracks within them
-  - Top Artists and Top Tracks (short, medium, long term)
-- **Data Exporting**:
-  - Export to `.csv` format for spreadsheet tools.
-  - Export to `.json` format for programmatic use.
-- **Logging**: Detailed operational logs using `loguru` for better debugging and UX.
+## Delivered
 
-## 4. Project Structure
+- OAuth authorization-code authentication through Spotipy.
+- Spotify-supported `127.0.0.1` loopback redirect.
+- Paginated exports for:
+  - liked songs;
+  - playlist metadata;
+  - tracks within every accessible playlist;
+  - top tracks;
+  - top artists.
+- CSV and JSON output.
+- Short-, medium-, and long-term top-item ranges.
+- CLI, Textual TUI, PySide6 GUI, and FastAPI Web API.
+- Request-scoped Web API exporter instances.
+- Incremental `all` exports so completed datasets reach disk before later work starts.
+- Structured authentication failures and interface-appropriate error handling.
+- Reproducible runtime and development dependencies in `pyproject.toml` and `uv.lock`.
+- Automated tests for authentication, core orchestration, pagination, exporters, and all
+  interfaces.
+- Ruff, Mypy, strict Pyright, pre-commit, and a 650-line module limit.
+
+## Architecture
+
 ```text
-spotify_exporter/
-├── main.py              # CLI entry point
-├── auth.py              # Handles Spotify OAuth
-├── fetcher.py           # Functions to fetch data from Spotify API
-├── exporter.py          # Functions to save data to CSV/JSON
-├── pyproject.toml       # uv / project configuration
-├── .env.example         # Template for API keys
-└── README.md            # Usage instructions
+CLI / TUI / GUI / Web
+          |
+          v
+ ExportRequest + SpotifyExporterCore
+          |
+          +-- auth.py       Spotify OAuth client
+          +-- fetcher.py    API access, pagination, normalization
+          +-- exporter.py   CSV and JSON persistence
 ```
 
-## 5. Implementation Steps
-1. **Setup**: Initialize project with `uv init`, add dependencies (`spotipy`, `python-dotenv`, `loguru`).
-2. **Authentication Module (`auth.py`)**: Implement SpotifyOAuth to handle login and token management.
-3. **Data Fetching Module (`fetcher.py`)**: Implement pagination-aware functions to fetch liked songs, playlists, and top items. Use `loguru` to log progress (e.g., "Fetched 50/500 songs").
-4. **Export Module (`exporter.py`)**: Create flexible functions to write dictionaries/lists to CSV and JSON files.
-5. **CLI Integration (`main.py`)**: Use `argparse` to let the user select what data to export and in what format.
-6. **Documentation**: Write a `README.md` explaining how to get a Spotify Client ID/Secret and run the tool.
+`cli.py`, `tui.py`, `gui.py`, and `web.py` remain presentation layers. The compatibility
+module `main.py` delegates directly to `cli.py` and contains no separate export logic.
+
+## Quality gate
+
+Every release should pass:
+
+```bash
+uv sync --locked
+uv run pytest -q
+uv run mypy src/
+uv run pyright
+uv run pre-commit run --all-files
+```
+
+## Possible future work
+
+These are enhancements rather than current correctness gaps:
+
+1. Stream very large library exports directly to disk to further reduce peak memory use.
+2. Add opt-in audio-feature exports if Spotify API availability and policy allow it.
+3. Add explicit export manifests containing timestamps and per-dataset record counts.
+4. Package signed desktop installers for macOS, Windows, and Linux.
+5. Add CI once the repository is attached to a GitHub remote.
