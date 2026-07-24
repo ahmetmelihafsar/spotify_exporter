@@ -7,7 +7,12 @@ from loguru import logger
 
 from spotify_exporter.auth import get_spotify_client
 from spotify_exporter.exporter import export_to_csv, export_to_json
-from spotify_exporter.fetcher import fetch_liked_songs, fetch_playlists, fetch_top_items
+from spotify_exporter.fetcher import (
+    fetch_liked_songs,
+    fetch_playlist_tracks,
+    fetch_playlists,
+    fetch_top_items,
+)
 
 ExportFormat = Literal["csv", "json", "both"]
 DataType = Literal["liked_songs", "playlists", "top_tracks", "top_artists", "all"]
@@ -59,7 +64,9 @@ class SpotifyExporterCore:
             tasks.append(("liked_songs", fetch_liked_songs(sp)))
 
         if req.data_type in ["playlists", "all"]:
-            tasks.append(("playlists", fetch_playlists(sp)))
+            playlists = fetch_playlists(sp)
+            tasks.append(("playlists", playlists))
+            tasks.append(("playlist_tracks", fetch_playlist_tracks(sp, playlists)))
 
         if req.data_type in ["top_tracks", "all"]:
             tasks.append(

@@ -63,6 +63,17 @@ class SpotifyExporterTUI(App[None]):
                 value="csv",
             )
 
+            yield Static("Select Time Range:")
+            yield Select(
+                [
+                    ("Last 4 weeks", "short_term"),
+                    ("Last 6 months", "medium_term"),
+                    ("Long term", "long_term"),
+                ],
+                id="select_time_range",
+                value="medium_term",
+            )
+
             yield Static("Output Directory:")
             yield Input(value="exports", id="input_out_dir")
 
@@ -96,10 +107,12 @@ class SpotifyExporterTUI(App[None]):
         if event.button.id == "btn_export":
             data_sel = self.query_one("#select_data", Select)
             format_sel = self.query_one("#select_format", Select)
+            time_range_sel = self.query_one("#select_time_range", Select)
             out_input = self.query_one("#input_out_dir", Input)
 
             data_val = data_sel.value
             format_val = format_sel.value
+            time_range_val = time_range_sel.value
             out_val = out_input.value
 
             if not data_val:
@@ -109,6 +122,7 @@ class SpotifyExporterTUI(App[None]):
             req = ExportRequest(
                 data_type=data_val,  # type: ignore
                 format=format_val,  # type: ignore
+                time_range=time_range_val,  # type: ignore
                 out_dir=out_val,
             )
 

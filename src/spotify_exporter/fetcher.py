@@ -95,6 +95,78 @@ def fetch_playlists(sp: spotipy.Spotify) -> list[dict[str, Any]]:
     return processed_playlists
 
 
+def fetch_playlist_tracks(
+    sp: spotipy.Spotify, playlists: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """
+    Fetches every track from the supplied playlists.
+
+    Args:
+        sp: Authenticated Spotipy client.
+        playlists: Simplified playlist records returned by :func:`fetch_playlists`.
+
+    Returns:
+        A flattened list containing playlist context and track data. Unavailable
+        and non-track playlist items are skipped.
+    """
+    processed_tracks: list[dict[str, Any]] = []
+
+    for playlist in playlists:
+        playlist_id = str(playlist.get("id", ""))
+        if not playlist_id:
+            logger.warning("Skipping a playlist without an id.")
+            continue
+
+        logger.info(f"Fetching tracks for playlist: {playlist.get('name', playlist_id)}")
+        results = sp.playlist_items(
+            playlist_id,
+            limit=50,
+            additional_types=("track",),
+        )
+        position = 0
+
+        while results:
+            for item in results.get("items", []):
+                position += 1
+                track = item.get("track") if item else None
+                if not track or track.get("type") not in (None, "track"):
+                    logger.debug(
+                        f"Skipping unavailable playlist item at position {position} "
+                        f"in {playlist_id}."
+                    )
+                    continue
+
+                processed_tracks.append(
+                    {
+                        "playlist_id": playlist_id,
+                        "playlist_name": playlist.get("name", ""),
+                        "playlist_owner": playlist.get("owner", ""),
+                        "playlist_url": playlist.get("url", ""),
+                        "position": position,
+                        "added_at": item.get("added_at", ""),
+                        "added_by": (item.get("added_by") or {}).get("id", ""),
+                        "track_id": track.get("id", ""),
+                        "track_name": track.get("name", ""),
+                        "artists": ", ".join(
+                            artist.get("name", "") for artist in track.get("artists", [])
+                        ),
+                        "album": (track.get("album") or {}).get("name", ""),
+                        "duration_ms": track.get("duration_ms", 0),
+                        "is_local": item.get("is_local", False),
+                        "track_url": (track.get("external_urls") or {}).get("spotify", ""),
+                    }
+                )
+
+            if not results.get("next"):
+                break
+            results = sp.next(results)
+
+        logger.debug(f"Fetched {position} playlist items from {playlist.get('name', playlist_id)}.")
+
+    logger.success(f"Successfully fetched {len(processed_tracks)} playlist tracks.")
+    return processed_tracks
+
+
 def fetch_top_items(
     sp: spotipy.Spotify, item_type: str = "tracks", time_range: str = "medium_term"
 ) -> list[dict[str, Any]]:

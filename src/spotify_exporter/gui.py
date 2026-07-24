@@ -70,6 +70,11 @@ class SpotifyExporterGUI(QMainWindow):
         self.format_combo.addItems(["csv", "json", "both"])
         form_layout.addRow("Format:", self.format_combo)
 
+        self.time_range_combo = QComboBox()
+        self.time_range_combo.addItems(["short_term", "medium_term", "long_term"])
+        self.time_range_combo.setCurrentText("medium_term")
+        form_layout.addRow("Time Range:", self.time_range_combo)
+
         self.out_dir_input = QLineEdit("exports")
         form_layout.addRow("Output Directory:", self.out_dir_input)
 
@@ -91,11 +96,13 @@ class SpotifyExporterGUI(QMainWindow):
     def start_export(self) -> None:
         data_type = self.data_combo.currentText()
         export_format = self.format_combo.currentText()
+        time_range = self.time_range_combo.currentText()
         out_dir = self.out_dir_input.text()
 
         req = ExportRequest(
             data_type=data_type,  # type: ignore
             format=export_format,  # type: ignore
+            time_range=time_range,  # type: ignore
             out_dir=out_dir,
         )
 
