@@ -44,6 +44,7 @@ class ExportManifest:
     completed_at: str | None = None
     status: ManifestStatus = "running"
     datasets: dict[str, DatasetManifest] = field(default_factory=dict)
+    reports: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
 

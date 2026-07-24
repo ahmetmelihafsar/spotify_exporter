@@ -96,6 +96,18 @@ def export_manifest(data: dict[str, Any], filename: str) -> None:
     _atomic_write(path, write_json, overwrite=True)
 
 
+def export_text(content: str, path: Path, *, overwrite: bool = False) -> None:
+    """Atomically write a UTF-8 text artifact."""
+
+    def write_text(temporary_path: Path) -> None:
+        with temporary_path.open(mode="w", encoding="utf-8") as file_handle:
+            file_handle.write(content)
+            file_handle.flush()
+            os.fsync(file_handle.fileno())
+
+    _atomic_write(path, write_text, overwrite=overwrite)
+
+
 def export_records(
     data: Iterable[dict[str, Any]],
     base_path: Path,

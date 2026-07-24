@@ -239,3 +239,8 @@ def test_sqlite_archive_drives_incremental_recent_play_fetch(mock_fetch, tmp_pat
 
     assert runs == [("completed",), ("completed",)]
     assert record_count == (1,)
+    assert (tmp_path / "exports" / "insights.json").is_file()
+    assert (tmp_path / "exports" / "changes.json").is_file()
+    assert (tmp_path / "exports" / "insights.html").is_file()
+    manifest = json.loads((tmp_path / "exports" / "manifest.json").read_text())
+    assert len(manifest["reports"]) == 3

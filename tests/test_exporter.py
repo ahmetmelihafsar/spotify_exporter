@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from spotify_exporter.exporter import export_records, export_to_csv, export_to_json
+from spotify_exporter.exporter import export_records, export_text, export_to_csv, export_to_json
 
 
 def test_exporters_create_parent_directories_and_unicode_files(tmp_path) -> None:
@@ -79,3 +79,14 @@ def test_iterable_is_consumed_once_for_both_formats(tmp_path) -> None:
             {"value": "1"},
             {"value": "2"},
         ]
+
+
+def test_text_export_is_atomic_and_respects_overwrite_policy(tmp_path) -> None:
+    path = tmp_path / "report.html"
+
+    export_text("<p>first</p>", path)
+    with pytest.raises(FileExistsError):
+        export_text("<p>second</p>", path)
+    export_text("<p>second</p>", path, overwrite=True)
+
+    assert path.read_text() == "<p>second</p>"

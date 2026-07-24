@@ -194,6 +194,9 @@ format, the run directory can contain:
 | `saved_episodes` | Saved podcast episodes |
 | `saved_audiobooks` | Saved audiobooks |
 | `manifest.json` | Run status, options, timestamps, record counts, files, and warnings |
+| `changes.json` | Added, removed, updated, and rank-movement details for an archived run |
+| `insights.json` | Local library counts and accumulated listening statistics |
+| `insights.html` | Standalone local analytics dashboard |
 
 Unavailable playlist items and non-track items are skipped. Under Spotify's current
 Development Mode policy, playlist contents are available only for playlists owned by the
@@ -247,6 +250,17 @@ The default archive is:
 Use an explicit location with `--archive /absolute/path/archive.sqlite3`. SQLite archive
 files and their sidecars are ignored by this repository. They contain personal listening
 metadata and should not be committed or shared unintentionally.
+
+Every archived export automatically writes `changes.json`, `insights.json`, and
+`insights.html` into that run's output directory. The comparison chooses the preceding
+successful snapshot independently for each dataset, so exporting one data type does not
+distort another. Recent plays are treated as an append-only event stream; library and
+playlist datasets are treated as snapshots. Top-item comparisons also record rank
+movements.
+
+Open `insights.html` directly in a browser. It has no external scripts, fonts, analytics,
+or network requests. Listening hours are estimates based on track durations because
+Spotify's recent-play response does not expose the exact amount of each track heard.
 
 ## Development and quality checks
 

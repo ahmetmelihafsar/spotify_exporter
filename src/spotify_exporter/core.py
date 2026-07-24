@@ -22,6 +22,7 @@ from spotify_exporter.fetcher import (
     fetch_top_items,
     iter_playlist_tracks,
 )
+from spotify_exporter.insights import generate_archive_reports
 from spotify_exporter.manifest import ExportManifest
 from spotify_exporter.progress import (
     CancellationToken,
@@ -277,8 +278,9 @@ class SpotifyExporterCore:
             raise
 
         manifest.complete()
-        manifest.write(manifest_path)
         self._finish_archive(manifest.status)
+        self._write_archive_reports(output_directory, manifest, messages)
+        manifest.write(manifest_path)
         messages.append(f"Manifest written to {manifest_path}")
         if manifest.status == "partial":
             messages.append("Export completed with errors; see the manifest for details.")
@@ -462,6 +464,31 @@ class SpotifyExporterCore:
             self.archive.close()
         self.archive = None
         self.archive_run_id = None
+
+    def _write_archive_reports(
+        self,
+        output_directory: Path,
+        manifest: ExportManifest,
+        messages: list[str],
+    ) -> None:
+        """Create local comparison and insight artifacts for an archived run."""
+        if self.archive is None or self.archive_run_id is None:
+            return
+        try:
+            reports = generate_archive_reports(
+                self.archive.path,
+                output_directory,
+                self.archive_run_id,
+                list(manifest.datasets),
+            )
+        except Exception as exc:
+            warning = f"Archive reports could not be generated: {type(exc).__name__}: {exc}"
+            manifest.warnings.append(warning)
+            messages.append(warning)
+            logger.exception(warning)
+            return
+        manifest.reports.extend(reports)
+        messages.extend(f"Generated local report: {report}" for report in reports)
 
     @staticmethod
     def _prepare_output_directory(req: ExportRequest) -> Path:

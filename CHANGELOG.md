@@ -9,6 +9,8 @@
   the export schema to version 2.
 - Added an opt-in transactional SQLite archive with stable record identities, immutable
   run snapshots, deduplication, and incremental recent-play cursors.
+- Added automatic run comparisons, ranking movements, archive search primitives, JSON
+  insights, and a dependency-free local HTML analytics dashboard.
 
 ## 0.2.0 - 2026-07-25
 
