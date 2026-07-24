@@ -25,6 +25,8 @@ programs without duplicating business logic between interfaces.
 - Timestamped output runs, atomic file replacement, and explicit overwrite policy.
 - Per-run manifests with record counts, warnings, errors, and request metadata.
 - Isolated playlist access failures so one unavailable playlist cannot stop a run.
+- Structured progress events and cooperative cancellation shared by GUI and TUI.
+- Single-pass playlist track streaming into atomic CSV and JSON writers.
 - Structured authentication failures and interface-appropriate error handling.
 - Reproducible runtime and development dependencies in `pyproject.toml` and `uv.lock`.
 - Automated tests for authentication, core orchestration, pagination, exporters, and all
@@ -64,6 +66,6 @@ uv run pre-commit run --all-files
 
 These are enhancements rather than current correctness gaps:
 
-1. Stream very large library exports directly to disk to further reduce peak memory use.
+1. Extend streaming to other datasets if their Spotify API result sizes grow materially.
 2. Add opt-in audio-feature exports if Spotify API availability and policy allow it.
 3. Package signed desktop installers for macOS, Windows, and Linux.

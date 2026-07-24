@@ -9,7 +9,7 @@ from spotify_exporter.core import (
     SpotifyAuthenticationError,
     SpotifyExporterCore,
 )
-from spotify_exporter.fetcher import PlaylistTracksResult
+from spotify_exporter.progress import CancellationToken, ExportCancelled, ExportProgress
 
 
 @patch(
@@ -26,7 +26,7 @@ def test_setup_error_is_preserved_for_interfaces(mock_get_client) -> None:
     mock_get_client.assert_called_once_with()
 
 
-@patch("spotify_exporter.core.fetch_playlist_tracks")
+@patch("spotify_exporter.core.iter_playlist_tracks")
 @patch("spotify_exporter.core.fetch_playlists")
 def test_playlist_export_writes_metadata_and_tracks(
     mock_fetch_playlists,
@@ -36,7 +36,7 @@ def test_playlist_export_writes_metadata_and_tracks(
     playlists = [{"id": "playlist-1", "name": "Road Trip"}]
     tracks = [{"playlist_id": "playlist-1", "track_id": "track-1"}]
     mock_fetch_playlists.return_value = playlists
-    mock_fetch_playlist_tracks.return_value = PlaylistTracksResult(records=tracks)
+    mock_fetch_playlist_tracks.return_value = iter(tracks)
     core = SpotifyExporterCore()
     core.sp = MagicMock()
 
@@ -52,7 +52,10 @@ def test_playlist_export_writes_metadata_and_tracks(
     assert json.loads((tmp_path / "playlists.json").read_text()) == playlists
     assert json.loads((tmp_path / "playlist_tracks.json").read_text()) == tracks
     assert "Export completed successfully!" in messages
-    mock_fetch_playlist_tracks.assert_called_once_with(core.sp, playlists)
+    call = mock_fetch_playlist_tracks.call_args
+    assert call.args == (core.sp, playlists)
+    assert call.kwargs["progress_callback"] is None
+    assert call.kwargs["cancellation_token"] is core.cancellation_token
 
 
 @patch("spotify_exporter.core.fetch_top_items", return_value=[])
@@ -129,3 +132,28 @@ def test_timestamped_output_preserves_previous_runs(mock_fetch, tmp_path) -> Non
     assert all((run_dir / "liked_songs.json").exists() for run_dir in run_directories)
     assert all((run_dir / "manifest.json").exists() for run_dir in run_directories)
     assert mock_fetch.call_count == 2
+
+
+def test_cancelled_export_records_cancelled_manifest(tmp_path) -> None:
+    token = CancellationToken()
+    events: list[ExportProgress] = []
+    core = SpotifyExporterCore(
+        progress_callback=events.append,
+        cancellation_token=token,
+    )
+    core.sp = MagicMock()
+    token.cancel()
+
+    with pytest.raises(ExportCancelled):
+        core.execute_export(
+            ExportRequest(
+                data_type="liked_songs",
+                format="json",
+                out_dir=str(tmp_path),
+                output_mode="overwrite",
+            )
+        )
+
+    manifest = json.loads((tmp_path / "manifest.json").read_text())
+    assert manifest["status"] == "cancelled"
+    assert events[-1].stage == "cancelled"

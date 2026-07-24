@@ -8,7 +8,9 @@ from spotify_exporter.fetcher import (
     fetch_playlist_tracks,
     fetch_playlists,
     fetch_top_items,
+    iter_playlist_tracks,
 )
+from spotify_exporter.progress import CancellationToken, ExportCancelled
 
 
 def _track(track_id: str, name: str) -> dict[str, object]:
@@ -137,6 +139,26 @@ def test_playlist_tracks_skip_inaccessible_playlist_and_continue() -> None:
     assert len(result.warnings) == 1
     assert "Blocked" in result.warnings[0]
     assert "HTTP 403" in result.warnings[0]
+
+
+def test_playlist_track_stream_honors_cancellation() -> None:
+    spotify = MagicMock()
+    spotify.playlist_items.return_value = {
+        "items": [{"track": _track("one", "First")}, {"track": _track("two", "Second")}],
+        "next": None,
+    }
+    token = CancellationToken()
+    stream = iter_playlist_tracks(
+        spotify,
+        [{"id": "playlist-1", "name": "Owned", "tracks_total": 2}],
+        cancellation_token=token,
+    )
+
+    assert next(stream)["track_id"] == "one"
+    token.cancel()
+
+    with pytest.raises(ExportCancelled):
+        next(stream)
 
 
 def test_top_items_reject_unknown_item_type() -> None:

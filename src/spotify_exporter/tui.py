@@ -13,6 +13,11 @@ from spotify_exporter.auth import (
     inspect_spotify_setup,
 )
 from spotify_exporter.core import ExportRequest, SpotifyExporterCore
+from spotify_exporter.progress import (
+    CancellationToken,
+    ExportCancelled,
+    ExportProgress,
+)
 
 
 class SpotifyExporterTUI(App[None]):
@@ -44,6 +49,10 @@ class SpotifyExporterTUI(App[None]):
     BINDINGS = [
         ("q", "quit", "Quit"),
     ]
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.cancellation_token: CancellationToken | None = None
 
     def compose(self) -> ComposeResult:
         yield Header()
@@ -106,15 +115,26 @@ class SpotifyExporterTUI(App[None]):
 
             with Vertical(classes="row"):
                 yield Button("Export Data", id="btn_export", variant="primary")
+                yield Button("Cancel Export", id="btn_cancel", disabled=True)
 
             yield Log(id="log-view", highlight=True)
 
         yield Footer()
 
     @work(exclusive=True, thread=True)
-    def do_export(self, req: ExportRequest) -> None:
+    def do_export(self, req: ExportRequest, cancellation_token: CancellationToken) -> None:
         worker = get_current_worker()
-        core = SpotifyExporterCore()
+
+        def report_progress(progress: ExportProgress) -> None:
+            if worker.is_cancelled:
+                cancellation_token.cancel()
+            else:
+                self.call_from_thread(self.log_message, progress.message)
+
+        core = SpotifyExporterCore(
+            progress_callback=report_progress,
+            cancellation_token=cancellation_token,
+        )
 
         self.call_from_thread(self.log_message, "Authenticating and fetching data...")
 
@@ -123,8 +143,19 @@ class SpotifyExporterTUI(App[None]):
             for msg in messages:
                 if not worker.is_cancelled:
                     self.call_from_thread(self.log_message, msg)
+        except ExportCancelled:
+            self.call_from_thread(self.log_message, "Export cancelled.")
         except Exception as e:
             self.call_from_thread(self.log_message, f"An error occurred: {e}")
+        finally:
+            self.call_from_thread(self.finish_export, cancellation_token)
+
+    def finish_export(self, cancellation_token: CancellationToken) -> None:
+        """Restore controls after the matching export finishes."""
+        if self.cancellation_token is cancellation_token:
+            self.cancellation_token = None
+            self.query_one("#btn_export", Button).disabled = False
+            self.query_one("#btn_cancel", Button).disabled = True
 
     def log_message(self, message: str) -> None:
         log_widget = self.query_one("#log-view", Log)
@@ -147,6 +178,12 @@ class SpotifyExporterTUI(App[None]):
             self.log_message("Spotify setup is ready.")
             self.log_message(f"Automatic callback: {setup.redirect_uri}")
             self.log_message(f"Token cache: {setup.cache_path}")
+            return
+
+        if event.button.id == "btn_cancel":
+            if self.cancellation_token is not None:
+                self.cancellation_token.cancel()
+                self.log_message("Cancellation requested...")
             return
 
         if event.button.id == "btn_export":
@@ -175,7 +212,10 @@ class SpotifyExporterTUI(App[None]):
             )
 
             self.log_message(f"Starting export: {data_val} -> {format_val} at '{out_val}'")
-            self.do_export(req)
+            self.cancellation_token = CancellationToken()
+            event.button.disabled = True
+            self.query_one("#btn_cancel", Button).disabled = False
+            self.do_export(req, self.cancellation_token)
 
 
 def main() -> None:

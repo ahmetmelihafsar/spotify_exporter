@@ -18,6 +18,7 @@ from spotify_exporter.core import (
     SpotifyExporterCore,
     TimeRange,
 )
+from spotify_exporter.progress import ExportCancelled
 
 
 def setup_logger() -> None:
@@ -122,6 +123,9 @@ def main() -> None:
 
     try:
         messages = core.execute_export(req)
+    except (ExportCancelled, KeyboardInterrupt) as exc:
+        logger.warning("Export cancelled.")
+        raise SystemExit(130) from exc
     except SpotifyAuthenticationError as exc:
         logger.error(str(exc))
         raise SystemExit(1) from exc

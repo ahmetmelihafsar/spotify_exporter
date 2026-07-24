@@ -62,6 +62,12 @@ class ExportManifest:
         self.status = "failed"
         self.completed_at = utc_now()
 
+    def cancel(self, message: str) -> None:
+        """Record a user-cancelled run without classifying it as a failure."""
+        self.warnings.append(message)
+        self.status = "cancelled"
+        self.completed_at = utc_now()
+
     def write(self, path: Path) -> None:
         """Persist the current state atomically."""
         export_manifest(self.as_dict(), str(path))

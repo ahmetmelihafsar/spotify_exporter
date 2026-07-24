@@ -24,6 +24,7 @@ from spotify_exporter.auth import (
     inspect_spotify_setup,
 )
 from spotify_exporter.core import ExportRequest, SpotifyExporterCore
+from spotify_exporter.progress import CancellationToken, ExportCancelled, ExportProgress
 
 
 class ExportWorker(QThread):
@@ -39,6 +40,17 @@ class ExportWorker(QThread):
         super().__init__()
         self.request = request
         self.core = core
+        self.cancellation_token = CancellationToken()
+        self.core.cancellation_token = self.cancellation_token
+        self.core.progress_callback = self._report_progress
+
+    def _report_progress(self, progress: ExportProgress) -> None:
+        """Forward a structured core event to the Qt event loop."""
+        self.log_signal.emit(progress.message)
+
+    def cancel_export(self) -> None:
+        """Request cooperative cancellation at the next safe checkpoint."""
+        self.cancellation_token.cancel()
 
     def run(self) -> None:
         self.log_signal.emit("Authenticating and fetching data... (This may take a moment)")
@@ -46,6 +58,8 @@ class ExportWorker(QThread):
             messages = self.core.execute_export(self.request)
             for msg in messages:
                 self.log_signal.emit(msg)
+        except ExportCancelled:
+            self.log_signal.emit("Export cancelled.")
         except Exception as e:
             self.log_signal.emit(f"Error during export: {e}")
             logger.exception("GUI Export Worker Failed")
@@ -59,6 +73,7 @@ class SpotifyExporterGUI(QMainWindow):
         self.setWindowTitle("Spotify Data Exporter")
         self.setMinimumSize(500, 400)
         self.core = SpotifyExporterCore()
+        self.worker: ExportWorker | None = None
 
         self._init_ui()
 
@@ -111,6 +126,10 @@ class SpotifyExporterGUI(QMainWindow):
         self.export_btn.clicked.connect(self.start_export)
         btn_layout.addStretch()
         btn_layout.addWidget(self.export_btn)
+        self.cancel_btn = QPushButton("Cancel")
+        self.cancel_btn.setEnabled(False)
+        self.cancel_btn.clicked.connect(self.cancel_export)
+        btn_layout.addWidget(self.cancel_btn)
         main_layout.addLayout(btn_layout)
 
         # Log Output
@@ -134,6 +153,7 @@ class SpotifyExporterGUI(QMainWindow):
         )
 
         self.export_btn.setEnabled(False)
+        self.cancel_btn.setEnabled(True)
         self.log_output.clear()
 
         # Create and start the worker thread
@@ -141,6 +161,12 @@ class SpotifyExporterGUI(QMainWindow):
         self.worker.log_signal.connect(self.append_log)
         self.worker.finished_signal.connect(self.on_export_finished)
         self.worker.start()
+
+    def cancel_export(self) -> None:
+        """Request cancellation of the active background export."""
+        if self.worker is not None:
+            self.worker.cancel_export()
+            self.append_log("Cancellation requested...")
 
     def open_spotify_dashboard(self) -> None:
         """Open the Spotify Developer Dashboard in the default browser."""
@@ -164,6 +190,8 @@ class SpotifyExporterGUI(QMainWindow):
 
     def on_export_finished(self) -> None:
         self.export_btn.setEnabled(True)
+        self.cancel_btn.setEnabled(False)
+        self.worker = None
 
 
 def main() -> None:

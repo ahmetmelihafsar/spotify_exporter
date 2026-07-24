@@ -19,6 +19,8 @@ engine.
 - Preserve already completed datasets if a later dataset fails during an `all` export.
 - Preserve previous runs in timestamped directories and write files atomically.
 - Record timestamps, request options, record counts, warnings, and failures in a manifest.
+- Stream playlist tracks through the writers instead of retaining the full dataset.
+- Report structured progress and support cooperative cancellation in GUI and TUI.
 
 ## Requirements
 
@@ -118,8 +120,9 @@ Arguments:
 uv run spotify-tui
 ```
 
-The TUI supports the same data, format, time-range, and output-directory selections as
-the CLI.
+The TUI supports the same data, format, time-range, output-directory, and output-safety
+selections as the CLI. Long exports report playlist-level progress and can be cancelled
+without publishing a half-written data file.
 
 ### Native GUI
 
@@ -127,7 +130,8 @@ the CLI.
 uv run spotify-gui
 ```
 
-Exports run on a background Qt thread so the window remains responsive.
+Exports run on a background Qt thread so the window remains responsive. The progress log
+updates while playlist data is fetched, and **Cancel** stops at the next safe checkpoint.
 
 ### Web API
 

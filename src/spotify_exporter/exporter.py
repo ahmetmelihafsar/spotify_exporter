@@ -2,11 +2,20 @@ import csv
 import json
 import os
 import tempfile
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, TextIO
 
 from loguru import logger
+
+
+@dataclass(frozen=True)
+class DatasetExportResult:
+    """Files and record count produced by one iterable dataset."""
+
+    records: int
+    files: list[str]
 
 
 def export_to_csv(
@@ -85,6 +94,117 @@ def export_manifest(data: dict[str, Any], filename: str) -> None:
             os.fsync(f.fileno())
 
     _atomic_write(path, write_json, overwrite=True)
+
+
+def export_records(
+    data: Iterable[dict[str, Any]],
+    base_path: Path,
+    *,
+    include_csv: bool,
+    include_json: bool,
+    overwrite: bool,
+) -> DatasetExportResult:
+    """Consume records once while atomically preparing CSV and JSON outputs.
+
+    Args:
+        data: An iterable of dictionary records.
+        base_path: Destination path without a file extension.
+        include_csv: Whether to create a CSV file.
+        include_json: Whether to create a JSON file.
+        overwrite: Whether existing destination files may be replaced.
+
+    Returns:
+        Record count and the files created. Empty iterables create no files.
+    """
+    destinations: list[Path] = []
+    if include_csv:
+        destinations.append(base_path.with_suffix(".csv"))
+    if include_json:
+        destinations.append(base_path.with_suffix(".json"))
+    if not destinations:
+        raise ValueError("At least one export format must be selected.")
+
+    base_path.parent.mkdir(parents=True, exist_ok=True)
+    for destination in destinations:
+        if destination.exists() and not overwrite:
+            raise FileExistsError(
+                f"Refusing to overwrite existing export: {destination}. "
+                "Choose timestamped output or explicitly enable overwrite mode."
+            )
+
+    temporary_paths = {
+        destination: _create_temporary_path(destination) for destination in destinations
+    }
+    csv_file: TextIO | None = None
+    json_file: TextIO | None = None
+    count = 0
+
+    try:
+        if include_csv:
+            csv_file = temporary_paths[base_path.with_suffix(".csv")].open(
+                mode="w",
+                newline="",
+                encoding="utf-8",
+            )
+        if include_json:
+            json_file = temporary_paths[base_path.with_suffix(".json")].open(
+                mode="w",
+                encoding="utf-8",
+            )
+            json_file.write("[\n")
+
+        csv_writer: csv.DictWriter[str] | None = None
+        for record in data:
+            if csv_file is not None:
+                if csv_writer is None:
+                    csv_writer = csv.DictWriter(csv_file, fieldnames=record.keys())
+                    csv_writer.writeheader()
+                csv_writer.writerow(record)
+            if json_file is not None:
+                if count:
+                    json_file.write(",\n")
+                json_file.write("  ")
+                json.dump(record, json_file, ensure_ascii=False)
+            count += 1
+
+        if count == 0:
+            return DatasetExportResult(records=0, files=[])
+
+        if json_file is not None:
+            json_file.write("\n]\n")
+
+        for file_handle in (csv_file, json_file):
+            if file_handle is not None:
+                file_handle.flush()
+                os.fsync(file_handle.fileno())
+                file_handle.close()
+
+        for destination, temporary_path in temporary_paths.items():
+            if destination.exists() and not overwrite:
+                raise FileExistsError(f"Export appeared while writing: {destination}")
+            os.replace(temporary_path, destination)
+
+        return DatasetExportResult(
+            records=count,
+            files=[str(destination) for destination in destinations],
+        )
+    finally:
+        for file_handle in (csv_file, json_file):
+            if file_handle is not None and not file_handle.closed:
+                file_handle.close()
+        for temporary_path in temporary_paths.values():
+            temporary_path.unlink(missing_ok=True)
+
+
+def _create_temporary_path(destination: Path) -> Path:
+    """Create and close a sibling temporary file for an atomic export."""
+    file_descriptor, temporary_name = tempfile.mkstemp(
+        dir=destination.parent,
+        prefix=f".{destination.name}.",
+        suffix=".tmp",
+    )
+    os.close(file_descriptor)
+    return Path(temporary_name)
 
 
 def _atomic_write(

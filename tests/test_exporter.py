@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from spotify_exporter.exporter import export_to_csv, export_to_json
+from spotify_exporter.exporter import export_records, export_to_csv, export_to_json
 
 
 def test_exporters_create_parent_directories_and_unicode_files(tmp_path) -> None:
@@ -48,3 +48,34 @@ def test_export_can_atomically_replace_an_existing_file(tmp_path) -> None:
     export_to_json([{"name": "new"}], str(json_path), overwrite=True)
 
     assert json.loads(json_path.read_text(encoding="utf-8")) == [{"name": "new"}]
+
+
+def test_iterable_is_consumed_once_for_both_formats(tmp_path) -> None:
+    consumed: list[int] = []
+
+    def records():
+        for value in range(3):
+            consumed.append(value)
+            yield {"value": value}
+
+    result = export_records(
+        records(),
+        tmp_path / "records",
+        include_csv=True,
+        include_json=True,
+        overwrite=False,
+    )
+
+    assert result.records == 3
+    assert consumed == [0, 1, 2]
+    assert json.loads((tmp_path / "records.json").read_text()) == [
+        {"value": 0},
+        {"value": 1},
+        {"value": 2},
+    ]
+    with (tmp_path / "records.csv").open(newline="", encoding="utf-8") as csv_file:
+        assert list(csv.DictReader(csv_file)) == [
+            {"value": "0"},
+            {"value": "1"},
+            {"value": "2"},
+        ]

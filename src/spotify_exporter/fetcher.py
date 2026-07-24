@@ -1,9 +1,12 @@
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from typing import Any
 
 import spotipy
 from loguru import logger
 from spotipy.exceptions import SpotifyException
+
+from spotify_exporter.progress import CancellationToken, ProgressCallback, emit_progress
 
 
 @dataclass
@@ -115,21 +118,39 @@ def fetch_playlists(sp: spotipy.Spotify) -> list[dict[str, Any]]:
 def fetch_playlist_tracks(
     sp: spotipy.Spotify, playlists: list[dict[str, Any]]
 ) -> PlaylistTracksResult:
-    """
-    Fetches every track from the supplied playlists.
+    """Collect playlist tracks for callers that require an in-memory list."""
+    warnings: list[str] = []
+    records = list(iter_playlist_tracks(sp, playlists, warnings=warnings))
+    return PlaylistTracksResult(records=records, warnings=warnings)
+
+
+def iter_playlist_tracks(
+    sp: spotipy.Spotify,
+    playlists: list[dict[str, Any]],
+    *,
+    warnings: list[str] | None = None,
+    progress_callback: ProgressCallback | None = None,
+    cancellation_token: CancellationToken | None = None,
+) -> Iterator[dict[str, Any]]:
+    """Yield playlist tracks without retaining the complete result in memory.
 
     Args:
         sp: Authenticated Spotipy client.
         playlists: Simplified playlist records returned by :func:`fetch_playlists`.
+        warnings: Optional list populated with non-fatal access warnings.
+        progress_callback: Optional structured progress receiver.
+        cancellation_token: Optional cooperative cancellation signal.
 
-    Returns:
-        Flattened playlist track records and warnings for inaccessible playlists.
-        Unavailable and non-track playlist items are skipped.
+    Yields:
+        Flattened playlist track records. Unavailable and non-track items are skipped.
     """
-    processed_tracks: list[dict[str, Any]] = []
-    warnings: list[str] = []
+    warning_list = warnings if warnings is not None else []
+    processed_count = 0
+    total_playlists = len(playlists)
 
-    for playlist in playlists:
+    for playlist_number, playlist in enumerate(playlists, start=1):
+        if cancellation_token is not None:
+            cancellation_token.checkpoint()
         playlist_id = str(playlist.get("id", ""))
         if not playlist_id:
             logger.warning("Skipping a playlist without an id.")
@@ -139,6 +160,16 @@ def fetch_playlist_tracks(
             logger.debug(f"Skipping empty playlist: {playlist.get('name', playlist_id)}")
             continue
 
+        playlist_name = str(playlist.get("name", playlist_id))
+        emit_progress(
+            progress_callback,
+            stage="fetching",
+            dataset="playlist_tracks",
+            message=f"Fetching playlist {playlist_number}/{total_playlists}: {playlist_name}",
+            current=playlist_number,
+            total=total_playlists,
+            records=processed_count,
+        )
         logger.info(f"Fetching tracks for playlist: {playlist.get('name', playlist_id)}")
         position = 0
 
@@ -150,7 +181,11 @@ def fetch_playlist_tracks(
             )
 
             while results:
+                if cancellation_token is not None:
+                    cancellation_token.checkpoint()
                 for item in results.get("items", []):
+                    if cancellation_token is not None:
+                        cancellation_token.checkpoint()
                     position += 1
                     track = (item.get("item") or item.get("track")) if item else None
                     if not track or track.get("type") not in (None, "track"):
@@ -160,26 +195,25 @@ def fetch_playlist_tracks(
                         )
                         continue
 
-                    processed_tracks.append(
-                        {
-                            "playlist_id": playlist_id,
-                            "playlist_name": playlist.get("name", ""),
-                            "playlist_owner": playlist.get("owner", ""),
-                            "playlist_url": playlist.get("url", ""),
-                            "position": position,
-                            "added_at": item.get("added_at", ""),
-                            "added_by": (item.get("added_by") or {}).get("id", ""),
-                            "track_id": track.get("id", ""),
-                            "track_name": track.get("name", ""),
-                            "artists": ", ".join(
-                                artist.get("name", "") for artist in track.get("artists", [])
-                            ),
-                            "album": (track.get("album") or {}).get("name", ""),
-                            "duration_ms": track.get("duration_ms", 0),
-                            "is_local": item.get("is_local", False),
-                            "track_url": (track.get("external_urls") or {}).get("spotify", ""),
-                        }
-                    )
+                    processed_count += 1
+                    yield {
+                        "playlist_id": playlist_id,
+                        "playlist_name": playlist.get("name", ""),
+                        "playlist_owner": playlist.get("owner", ""),
+                        "playlist_url": playlist.get("url", ""),
+                        "position": position,
+                        "added_at": item.get("added_at", ""),
+                        "added_by": (item.get("added_by") or {}).get("id", ""),
+                        "track_id": track.get("id", ""),
+                        "track_name": track.get("name", ""),
+                        "artists": ", ".join(
+                            artist.get("name", "") for artist in track.get("artists", [])
+                        ),
+                        "album": (track.get("album") or {}).get("name", ""),
+                        "duration_ms": track.get("duration_ms", 0),
+                        "is_local": item.get("is_local", False),
+                        "track_url": (track.get("external_urls") or {}).get("spotify", ""),
+                    }
 
                 if not results.get("next"):
                     break
@@ -191,14 +225,22 @@ def fetch_playlist_tracks(
                 f"Skipped inaccessible playlist '{playlist.get('name', playlist_id)}' "
                 f"({playlist_id}); Spotify returned HTTP {exc.http_status}."
             )
-            warnings.append(warning)
+            warning_list.append(warning)
             logger.warning(warning)
+            emit_progress(
+                progress_callback,
+                stage="warning",
+                dataset="playlist_tracks",
+                message=warning,
+                current=playlist_number,
+                total=total_playlists,
+                records=processed_count,
+            )
             continue
 
         logger.debug(f"Fetched {position} playlist items from {playlist.get('name', playlist_id)}.")
 
-    logger.success(f"Successfully fetched {len(processed_tracks)} playlist tracks.")
-    return PlaylistTracksResult(records=processed_tracks, warnings=warnings)
+    logger.success(f"Successfully fetched {processed_count} playlist tracks.")
 
 
 def fetch_top_items(

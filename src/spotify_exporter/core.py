@@ -1,4 +1,4 @@
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -8,15 +8,21 @@ import spotipy
 from loguru import logger
 
 from spotify_exporter.auth import SpotifySetupError, get_spotify_client
-from spotify_exporter.exporter import export_to_csv, export_to_json
+from spotify_exporter.exporter import export_records
 from spotify_exporter.fetcher import (
-    PlaylistTracksResult,
     fetch_liked_songs,
-    fetch_playlist_tracks,
     fetch_playlists,
     fetch_top_items,
+    iter_playlist_tracks,
 )
 from spotify_exporter.manifest import ExportManifest
+from spotify_exporter.progress import (
+    CancellationToken,
+    ExportCancelled,
+    ProgressCallback,
+    ProgressStage,
+    emit_progress,
+)
 
 ExportFormat = Literal["csv", "json", "both"]
 DataType = Literal["liked_songs", "playlists", "top_tracks", "top_artists", "all"]
@@ -42,8 +48,16 @@ class ExportRequest:
 class SpotifyExporterCore:
     """Core business logic for exporting Spotify data. Used by all interfaces."""
 
-    def __init__(self) -> None:
+    def __init__(
+        self,
+        *,
+        progress_callback: ProgressCallback | None = None,
+        cancellation_token: CancellationToken | None = None,
+    ) -> None:
+        """Initialize an isolated exporter with optional interface controls."""
         self.sp: spotipy.Spotify | None = None
+        self.progress_callback = progress_callback
+        self.cancellation_token = cancellation_token or CancellationToken()
 
     def authenticate(self) -> None:
         """Initialize the Spotify client.
@@ -51,6 +65,8 @@ class SpotifyExporterCore:
         Raises:
             SpotifyAuthenticationError: If Spotify authentication fails.
         """
+        self._checkpoint()
+        self._emit("authentication", "Authenticating with Spotify.")
         try:
             self.sp = get_spotify_client()
         except SpotifySetupError as exc:
@@ -61,6 +77,7 @@ class SpotifyExporterCore:
             raise SpotifyAuthenticationError(
                 "Could not authenticate with Spotify. Check your credentials and OAuth setup."
             ) from exc
+        self._emit("authentication", "Spotify authentication completed.")
 
     def is_authenticated(self) -> bool:
         """Return whether this core instance has an authenticated client."""
@@ -144,6 +161,12 @@ class SpotifyExporterCore:
                     manifest_path,
                     messages,
                 )
+        except (ExportCancelled, KeyboardInterrupt):
+            message = "Export cancelled by user."
+            manifest.cancel(message)
+            manifest.write(manifest_path)
+            self._emit("cancelled", message)
+            raise
         except Exception as exc:
             manifest.fail(f"{type(exc).__name__}: {exc}")
             manifest.write(manifest_path)
@@ -156,6 +179,7 @@ class SpotifyExporterCore:
             messages.append("Export completed with errors; see the manifest for details.")
         else:
             messages.append("Export completed successfully!")
+        self._emit("completed", messages[-1])
         return messages
 
     def _attempt_dataset(
@@ -170,6 +194,8 @@ class SpotifyExporterCore:
     ) -> list[dict[str, Any]] | None:
         """Fetch and export one dataset, isolating failures during ``all`` runs."""
         try:
+            self._checkpoint()
+            self._emit("fetching", f"Fetching {name}.", dataset=name)
             data = fetch()
             self._export_dataset(
                 name,
@@ -181,6 +207,8 @@ class SpotifyExporterCore:
                 messages,
             )
             return data
+        except ExportCancelled:
+            raise
         except Exception as exc:
             if req.data_type != "all":
                 raise
@@ -202,19 +230,29 @@ class SpotifyExporterCore:
         messages: list[str],
     ) -> None:
         """Fetch playlist tracks while preserving non-fatal access warnings."""
+        warnings: list[str] = []
         try:
-            result: PlaylistTracksResult = fetch_playlist_tracks(sp, playlists)
-            manifest.warnings.extend(result.warnings)
-            messages.extend(result.warnings)
+            records = iter_playlist_tracks(
+                sp,
+                playlists,
+                warnings=warnings,
+                progress_callback=self.progress_callback,
+                cancellation_token=self.cancellation_token,
+            )
             self._export_dataset(
                 "playlist_tracks",
-                result.records,
+                records,
                 req,
                 output_directory,
                 manifest,
                 manifest_path,
                 messages,
             )
+            manifest.warnings.extend(warnings)
+            messages.extend(warnings)
+            manifest.write(manifest_path)
+        except ExportCancelled:
+            raise
         except Exception as exc:
             if req.data_type != "all":
                 raise
@@ -224,10 +262,10 @@ class SpotifyExporterCore:
             messages.append(message)
             logger.exception("Continuing all export after playlist_tracks failed")
 
-    @staticmethod
     def _export_dataset(
+        self,
         name: str,
-        data: list[dict[str, Any]],
+        data: Iterable[dict[str, Any]],
         req: ExportRequest,
         output_directory: Path,
         manifest: ExportManifest,
@@ -235,29 +273,60 @@ class SpotifyExporterCore:
         messages: list[str],
     ) -> None:
         """Export one fetched dataset before moving on to the next one."""
-        if not data:
+        self._checkpoint()
+        self._emit("writing", f"Writing {name}.", dataset=name)
+        result = export_records(
+            data,
+            output_directory / name,
+            include_csv=req.format in ["csv", "both"],
+            include_json=req.format in ["json", "both"],
+            overwrite=req.output_mode == "overwrite",
+        )
+
+        if result.records == 0:
             messages.append(f"No data returned for {name}, skipping.")
             manifest.record_dataset(name, 0, [])
             manifest.write(manifest_path)
+            self._emit(
+                "completed",
+                f"No data returned for {name}.",
+                dataset=name,
+                records=0,
+            )
             return
 
-        overwrite = req.output_mode == "overwrite"
-        files: list[str] = []
+        for output_file in result.files:
+            messages.append(f"Exported {name} to {output_file}")
 
-        if req.format in ["csv", "both"]:
-            csv_file = str(output_directory / f"{name}.csv")
-            export_to_csv(data, csv_file, overwrite=overwrite)
-            files.append(csv_file)
-            messages.append(f"Exported {name} to {csv_file}")
-
-        if req.format in ["json", "both"]:
-            json_file = str(output_directory / f"{name}.json")
-            export_to_json(data, json_file, overwrite=overwrite)
-            files.append(json_file)
-            messages.append(f"Exported {name} to {json_file}")
-
-        manifest.record_dataset(name, len(data), files)
+        manifest.record_dataset(name, result.records, result.files)
         manifest.write(manifest_path)
+        self._emit(
+            "completed",
+            f"Exported {result.records} records for {name}.",
+            dataset=name,
+            records=result.records,
+        )
+
+    def _checkpoint(self) -> None:
+        """Stop at a safe boundary when cancellation has been requested."""
+        self.cancellation_token.checkpoint()
+
+    def _emit(
+        self,
+        stage: ProgressStage,
+        message: str,
+        *,
+        dataset: str | None = None,
+        records: int | None = None,
+    ) -> None:
+        """Send one structured update to the active presentation layer."""
+        emit_progress(
+            self.progress_callback,
+            stage=stage,
+            message=message,
+            dataset=dataset,
+            records=records,
+        )
 
     @staticmethod
     def _prepare_output_directory(req: ExportRequest) -> Path:
