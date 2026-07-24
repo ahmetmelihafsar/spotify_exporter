@@ -157,6 +157,44 @@ class ArchiveInsights:
                 break
         return matches
 
+    def latest_dashboard_data(self) -> tuple[dict[str, Any], dict[str, Any]]:
+        """Return summary and comparison data for the latest archived run."""
+        latest = self.connection.execute(
+            """
+            SELECT run_id, started_at, status
+            FROM export_runs
+            WHERE status IN ('completed', 'partial')
+            ORDER BY started_at DESC, rowid DESC
+            LIMIT 1
+            """
+        ).fetchone()
+        summary = self.summary()
+        if latest is None:
+            return (
+                summary,
+                {
+                    "generated_at": utc_now(),
+                    "run_id": None,
+                    "run_started_at": None,
+                    "run_status": None,
+                    "datasets": {},
+                },
+            )
+        run_id = str(latest["run_id"])
+        datasets = [
+            str(row["dataset"])
+            for row in self.connection.execute(
+                """
+                SELECT DISTINCT dataset
+                FROM run_records
+                WHERE run_id = ?
+                ORDER BY dataset
+                """,
+                (run_id,),
+            )
+        ]
+        return summary, self.compare_run(run_id, datasets)
+
     def close(self) -> None:
         """Close the archive connection."""
         self.connection.close()

@@ -1,10 +1,14 @@
+import time
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
+from spotify_exporter.archive import ArchiveStore
 from spotify_exporter.auth import SpotifySetup, SpotifySetupError
 from spotify_exporter.core import SpotifyAuthenticationError
-from spotify_exporter.web import app, main
+from spotify_exporter.jobs import ExportJobManager
+from spotify_exporter.progress import ExportProgress
+from spotify_exporter.web import app, get_job_manager, main
 
 client = TestClient(app)
 
@@ -105,3 +109,91 @@ def test_web_entrypoint_disables_development_reloader(mock_run):
         port=8000,
         reload=False,
     )
+
+
+def test_background_job_api_and_sse_progress() -> None:
+    def factory(progress_callback, _cancellation_token):
+        class SuccessfulCore:
+            def execute_export(self, _request):
+                progress_callback(
+                    ExportProgress(
+                        stage="fetching",
+                        message="Fetching data.",
+                        dataset="liked_songs",
+                    )
+                )
+                return ["Export completed successfully!"]
+
+        return SuccessfulCore()
+
+    manager = ExportJobManager(core_factory=factory)
+    app.dependency_overrides[get_job_manager] = lambda: manager
+    try:
+        response = client.post(
+            "/api/jobs",
+            json={"data_type": "liked_songs", "format": "json"},
+        )
+        assert response.status_code == 202
+        job_id = response.json()["job_id"]
+
+        for _ in range(100):
+            status_response = client.get(f"/api/jobs/{job_id}")
+            if status_response.json()["status"] == "completed":
+                break
+            time.sleep(0.01)
+        else:
+            raise AssertionError("Web export job did not complete.")
+
+        events_response = client.get(f"/api/jobs/{job_id}/events")
+        assert events_response.status_code == 200
+        assert "event: progress" in events_response.text
+        assert "event: status" in events_response.text
+        assert "Fetching data." in events_response.text
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_archive_summary_search_dashboard_and_confirmed_deletion(tmp_path) -> None:
+    archive_path = tmp_path / "archive.sqlite3"
+    archive = ArchiveStore(archive_path)
+    run_id = archive.begin_run({}, "exports")
+    list(
+        archive.capture_dataset(
+            run_id,
+            "liked_songs",
+            [{"id": "track-1", "name": "Searchable Track"}],
+        )
+    )
+    archive.finish_run(run_id, "completed")
+    archive.close()
+    params = {"archive_path": str(archive_path)}
+
+    summary_response = client.get("/api/archive/summary", params=params)
+    search_response = client.get(
+        "/api/archive/search",
+        params={**params, "query": "searchable"},
+    )
+    dashboard_response = client.get("/api/archive/dashboard", params=params)
+    unconfirmed_delete = client.delete("/api/archive", params=params)
+    confirmed_delete = client.delete(
+        "/api/archive",
+        params={**params, "confirm": "true"},
+    )
+
+    assert summary_response.status_code == 200
+    assert summary_response.json()["dataset_counts"]["liked_songs"] == 1
+    assert search_response.json()[0]["record"]["name"] == "Searchable Track"
+    assert "Spotify Exporter Insights" in dashboard_response.text
+    assert unconfirmed_delete.status_code == 400
+    assert confirmed_delete.json()["status"] == "deleted"
+    assert not archive_path.exists()
+
+
+@patch("spotify_exporter.web.clear_token_cache", return_value=None)
+def test_token_cache_deletion_requires_confirmation(mock_clear):
+    unconfirmed = client.delete("/api/token-cache")
+    confirmed = client.delete("/api/token-cache", params={"confirm": "true"})
+
+    assert unconfirmed.status_code == 400
+    assert confirmed.json()["status"] == "not_found"
+    mock_clear.assert_called_once_with()

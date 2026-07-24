@@ -177,6 +177,35 @@ curl -X POST "http://127.0.0.1:8000/api/export" \
 `GET /api/health` checks service availability. Spotify authentication is performed by a
 request-scoped exporter when `POST /api/export` is called.
 
+For long-running exports, prefer the background job API:
+
+```bash
+# Returns HTTP 202 and a job_id immediately.
+curl -X POST "http://127.0.0.1:8000/api/jobs" \
+  -H "Content-Type: application/json" \
+  -d '{"data_type":"all","format":"both","archive_path":"spotify-archive.sqlite3"}'
+
+curl "http://127.0.0.1:8000/api/jobs/<job_id>"
+curl -N "http://127.0.0.1:8000/api/jobs/<job_id>/events?after=0"
+curl -X DELETE "http://127.0.0.1:8000/api/jobs/<job_id>"
+```
+
+The events endpoint uses replayable server-sent events (SSE). Each progress event has a
+monotonic sequence number; reconnect with `after=<last sequence>`. Job deletion requests
+cooperative cancellation rather than deleting its history.
+
+Local archive endpoints require no Spotify request:
+
+- `GET /api/archive/summary`
+- `GET /api/archive/search?query=...&dataset=...&limit=100`
+- `GET /api/archive/dashboard`
+- `DELETE /api/archive?confirm=true`
+- `DELETE /api/token-cache?confirm=true`
+
+Pass `archive_path` to select a non-default archive. Destructive endpoints require
+`confirm=true` and return HTTP 409 while a matching export is active. The original
+synchronous `POST /api/export` remains available for compatible scripts.
+
 ## Output files
 
 By default, each request creates a directory such as

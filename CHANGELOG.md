@@ -17,6 +17,8 @@
   completely written, request-compatible datasets.
 - Added local archive summary/search/open commands, guarded archive deletion, token-cache
   logout controls, and GUI/TUI output-folder and privacy actions.
+- Added background Web API jobs, replayable SSE progress, cooperative cancellation, and
+  local archive summary, search, dashboard, and guarded privacy endpoints.
 
 ## 0.2.0 - 2026-07-25
 
