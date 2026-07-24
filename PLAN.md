@@ -8,8 +8,9 @@ programs without duplicating business logic between interfaces.
 
 ## Delivered
 
-- OAuth authorization-code authentication through Spotipy.
+- Authorization Code with PKCE through Spotipy; no Client Secret is stored.
 - Spotify-supported `127.0.0.1` loopback redirect.
+- Automatic callback capture, setup diagnostics, and per-user token caching.
 - Paginated exports for:
   - liked songs;
   - playlist metadata;

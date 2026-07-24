@@ -40,6 +40,11 @@ class SpotifyExporterTUI(App[None]):
     def compose(self) -> ComposeResult:
         yield Header()
         with Container(id="main-container"):
+            yield Static(
+                "First run: configure a Spotify Developer Web API app, add "
+                "http://127.0.0.1:8080/callback, and set SPOTIPY_CLIENT_ID.",
+                classes="row",
+            )
             yield Static("Select Data Type:")
             yield Select(
                 [

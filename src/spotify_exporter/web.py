@@ -28,7 +28,15 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
     yield
 
 
-app = FastAPI(title="Spotify Exporter API", lifespan=lifespan)
+app = FastAPI(
+    title="Spotify Exporter API",
+    description=(
+        "Local Spotify export API. Before the first export, configure a Spotify "
+        "Developer Web API app with http://127.0.0.1:8080/callback and set "
+        "SPOTIPY_CLIENT_ID. See docs/SPOTIFY_SETUP.md."
+    ),
+    lifespan=lifespan,
+)
 
 
 class ExportRequestPayload(BaseModel):

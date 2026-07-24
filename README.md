@@ -22,7 +22,9 @@ engine.
 
 - Python 3.12 or newer.
 - [uv](https://docs.astral.sh/uv/).
-- A Spotify Developer account and application.
+- A Spotify Premium account. Spotify currently requires Premium for Web API
+  applications in Development Mode.
+- A Spotify Developer application created with the same Spotify account.
 
 ## Setup
 
@@ -32,10 +34,14 @@ engine.
    uv sync --locked
    ```
 
-2. Create an application in the
-   [Spotify Developer Dashboard](https://developer.spotify.com/dashboard/).
+2. Sign in to the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard/)
+   with your normal Spotify account. There is no separate “Spotify API account.” Accept
+   the Developer Terms if prompted.
 
-3. Add this exact redirect URI to the application's allowlist:
+3. Create an app, select **Web API**, and give it a name and description.
+
+4. Open the app's settings. Under **Redirect URIs**, enter this exact value, click
+   **Add**, confirm that it appears in the list, and then click **Save**:
 
    ```text
    http://127.0.0.1:8080/callback
@@ -45,7 +51,10 @@ engine.
    `localhost`. See Spotify's
    [redirect URI requirements](https://developer.spotify.com/documentation/web-api/concepts/redirect_uri).
 
-4. Create the local environment file and fill in your credentials:
+5. Copy the app's **Client ID**. This application uses Authorization Code with PKCE, so
+   its Client Secret is not needed and should not be copied into the project.
+
+6. Create the local environment file:
 
    ```bash
    cp .env.example .env
@@ -53,11 +62,21 @@ engine.
 
    ```dotenv
    SPOTIPY_CLIENT_ID=your_client_id
-   SPOTIPY_CLIENT_SECRET=your_client_secret
    SPOTIPY_REDIRECT_URI=http://127.0.0.1:8080/callback
    ```
 
-   `.env` and Spotipy's `.cache*` token files are ignored by Git.
+7. Validate the local configuration before the first export:
+
+   ```bash
+   uv run spotify-cli --check-setup
+   ```
+
+For exact Dashboard steps, Development Mode limits, callback behavior, and fixes for
+Spotify's “HTTPS required”, “insecure redirect”, and “invalid redirect URI” messages,
+read [Spotify setup and authentication](docs/SPOTIFY_SETUP.md).
+
+`.env` is ignored by Git. OAuth tokens are stored with restricted permissions in the
+operating system's per-user cache directory rather than in the repository.
 
 ## Usage
 
@@ -136,13 +155,17 @@ without creating empty files.
 
 ## First-run authentication
 
-The first export opens Spotify in the default browser. After approval, Spotipy receives
-the loopback callback and stores a refreshable token in a local `.cache` file. Later
-exports reuse that cache until Spotify requires authorization again.
+The first export starts a temporary listener on `127.0.0.1:8080`, opens Spotify in the
+default browser, and asks for access to the required read-only scopes. After approval,
+Spotify redirects the browser to the local listener. Spotipy captures the authorization
+code automatically, verifies the PKCE exchange, stores a refreshable token in the user
+cache, and closes the listener. No callback URL needs to be copied or pasted.
 
 The redirect URI in `.env`, the authorization request, and the Spotify Dashboard must
 match exactly. If an older local setup uses `http://localhost:8080/callback`, update both
-the Dashboard and `.env` to `http://127.0.0.1:8080/callback`.
+the Dashboard and `.env` to `http://127.0.0.1:8080/callback`. Placeholder redirects such
+as Google are intentionally rejected because GUI, TUI, and Web users cannot reliably
+complete Spotipy's manual terminal fallback.
 
 ## Development and quality checks
 

@@ -7,6 +7,7 @@ from PySide6.QtWidgets import (
     QComboBox,
     QFormLayout,
     QHBoxLayout,
+    QLabel,
     QLineEdit,
     QMainWindow,
     QPushButton,
@@ -58,6 +59,13 @@ class SpotifyExporterGUI(QMainWindow):
         central_widget = QWidget()
         self.setCentralWidget(central_widget)
         main_layout = QVBoxLayout(central_widget)
+
+        setup_note = QLabel(
+            "First run: configure a Spotify Developer Web API app, add "
+            "http://127.0.0.1:8080/callback, and set SPOTIPY_CLIENT_ID."
+        )
+        setup_note.setWordWrap(True)
+        main_layout.addWidget(setup_note)
 
         # Form Layout for inputs
         form_layout = QFormLayout()
