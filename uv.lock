@@ -882,6 +882,7 @@ source = { editable = "." }
 dependencies = [
     { name = "fastapi" },
     { name = "loguru" },
+    { name = "platformdirs" },
     { name = "pyside6" },
     { name = "python-dotenv" },
     { name = "spotipy" },
@@ -905,6 +906,7 @@ dev = [
 requires-dist = [
     { name = "fastapi", specifier = ">=0.111.0" },
     { name = "loguru", specifier = ">=0.7.2" },
+    { name = "platformdirs", specifier = ">=4.0.0" },
     { name = "pyside6", specifier = ">=6.7.0" },
     { name = "python-dotenv", specifier = ">=1.0.1" },
     { name = "spotipy", specifier = ">=2.23.0" },

@@ -1,65 +1,101 @@
 import os
+import socket
 from unittest.mock import patch
 
 import pytest
 
-from spotify_exporter.auth import get_spotify_client
+from spotify_exporter.auth import (
+    DEFAULT_REDIRECT_URI,
+    SpotifySetupError,
+    get_spotify_client,
+    inspect_spotify_setup,
+    load_spotify_setup,
+)
 
 
 @patch("spotify_exporter.auth.load_dotenv")
 @patch.dict(os.environ, {}, clear=True)
-def test_missing_credentials_raise_value_error(mock_load_dotenv) -> None:
-    with pytest.raises(ValueError, match="Missing SPOTIPY_CLIENT_ID"):
-        get_spotify_client()
+def test_missing_client_id_has_actionable_error(mock_load_dotenv) -> None:
+    with pytest.raises(SpotifySetupError, match="SPOTIPY_CLIENT_ID is missing"):
+        load_spotify_setup()
 
     mock_load_dotenv.assert_called_once_with()
 
 
-@patch("spotify_exporter.auth.spotipy.Spotify")
-@patch("spotify_exporter.auth.SpotifyOAuth")
-@patch("spotify_exporter.auth.load_dotenv")
-@patch.dict(
-    os.environ,
-    {
-        "SPOTIPY_CLIENT_ID": "client-id",
-        "SPOTIPY_CLIENT_SECRET": "client-secret",
-        "SPOTIPY_REDIRECT_URI": "https://example.test/callback",
-    },
-    clear=True,
-)
-def test_client_uses_configured_oauth(
-    mock_load_dotenv,
-    mock_oauth,
-    mock_spotify,
-) -> None:
-    client = get_spotify_client()
+def test_client_uses_pkce_without_a_client_secret(monkeypatch, tmp_path) -> None:
+    cache_path = tmp_path / "cache" / "spotify-token.json"
+    monkeypatch.setenv("SPOTIPY_CLIENT_ID", "client-id")
+    monkeypatch.setenv("SPOTIPY_REDIRECT_URI", DEFAULT_REDIRECT_URI)
+    monkeypatch.setenv("SPOTIPY_CACHE_PATH", str(cache_path))
+    monkeypatch.delenv("SPOTIPY_CLIENT_SECRET", raising=False)
+
+    with (
+        patch("spotify_exporter.auth.load_dotenv") as mock_load_dotenv,
+        patch("spotify_exporter.auth.CacheFileHandler") as mock_cache_handler,
+        patch("spotify_exporter.auth.SpotifyPKCE") as mock_pkce,
+        patch("spotify_exporter.auth.spotipy.Spotify") as mock_spotify,
+    ):
+        client = get_spotify_client()
 
     mock_load_dotenv.assert_called_once_with()
-    mock_oauth.assert_called_once()
-    oauth_kwargs = mock_oauth.call_args.kwargs
+    mock_cache_handler.assert_called_once_with(cache_path=str(cache_path))
+    oauth_kwargs = mock_pkce.call_args.kwargs
     assert oauth_kwargs["client_id"] == "client-id"
-    assert oauth_kwargs["redirect_uri"] == "https://example.test/callback"
+    assert oauth_kwargs["redirect_uri"] == DEFAULT_REDIRECT_URI
     assert "user-library-read" in oauth_kwargs["scope"]
-    mock_spotify.assert_called_once_with(auth_manager=mock_oauth.return_value)
+    assert len(oauth_kwargs["state"]) >= 32
+    mock_pkce.return_value.get_access_token.assert_called_once_with()
+    mock_spotify.assert_called_once_with(auth_manager=mock_pkce.return_value)
     assert client is mock_spotify.return_value
 
 
-@patch("spotify_exporter.auth.spotipy.Spotify")
-@patch("spotify_exporter.auth.SpotifyOAuth")
-@patch("spotify_exporter.auth.load_dotenv")
-@patch.dict(
-    os.environ,
-    {
-        "SPOTIPY_CLIENT_ID": "client-id",
-        "SPOTIPY_CLIENT_SECRET": "client-secret",
-    },
-    clear=True,
-)
-def test_client_defaults_to_supported_loopback_redirect(
-    mock_load_dotenv,
-    mock_oauth,
-    mock_spotify,
-) -> None:
-    get_spotify_client()
+def test_setup_defaults_to_supported_loopback_redirect(monkeypatch, tmp_path) -> None:
+    monkeypatch.setenv("SPOTIPY_CLIENT_ID", "client-id")
+    monkeypatch.setenv("SPOTIPY_CACHE_PATH", str(tmp_path / "token.json"))
+    monkeypatch.delenv("SPOTIPY_REDIRECT_URI", raising=False)
 
-    assert mock_oauth.call_args.kwargs["redirect_uri"] == "http://127.0.0.1:8080/callback"
+    with patch("spotify_exporter.auth.load_dotenv"):
+        setup = load_spotify_setup()
+
+    assert setup.redirect_uri == DEFAULT_REDIRECT_URI
+    assert setup.callback_port == 8080
+
+
+@pytest.mark.parametrize(
+    "redirect_uri",
+    [
+        "http://localhost:8080/callback",
+        "https://127.0.0.1:8080/callback",
+        "https://www.google.com/callback",
+        "http://127.0.0.1/callback",
+        "http://127.0.0.1:8080/callback?source=test",
+    ],
+)
+def test_nonautomatic_redirects_are_rejected(redirect_uri, monkeypatch, tmp_path) -> None:
+    monkeypatch.setenv("SPOTIPY_CLIENT_ID", "client-id")
+    monkeypatch.setenv("SPOTIPY_REDIRECT_URI", redirect_uri)
+    monkeypatch.setenv("SPOTIPY_CACHE_PATH", str(tmp_path / "token.json"))
+
+    with (
+        patch("spotify_exporter.auth.load_dotenv"),
+        pytest.raises(SpotifySetupError),
+    ):
+        load_spotify_setup()
+
+
+def test_setup_inspection_detects_an_occupied_callback_port(monkeypatch, tmp_path) -> None:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as occupied_socket:
+        occupied_socket.bind(("127.0.0.1", 0))
+        occupied_port = occupied_socket.getsockname()[1]
+        monkeypatch.setenv("SPOTIPY_CLIENT_ID", "client-id")
+        monkeypatch.setenv(
+            "SPOTIPY_REDIRECT_URI",
+            f"http://127.0.0.1:{occupied_port}/callback",
+        )
+        monkeypatch.setenv("SPOTIPY_CACHE_PATH", str(tmp_path / "token.json"))
+
+        with (
+            patch("spotify_exporter.auth.load_dotenv"),
+            pytest.raises(SpotifySetupError, match="unavailable"),
+        ):
+            inspect_spotify_setup()

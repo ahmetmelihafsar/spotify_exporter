@@ -8,6 +8,7 @@ dependencies = [
     "python-dotenv>=1.0.1",
     "spotipy>=2.23.0",
     "loguru>=0.7.2",
+    "platformdirs>=4.0.0",
     "fastapi>=0.111.0",
     "uvicorn>=0.30.0",
     "textual>=0.70.0",

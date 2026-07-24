@@ -5,7 +5,7 @@ from typing import Any, Literal
 import spotipy
 from loguru import logger
 
-from spotify_exporter.auth import get_spotify_client
+from spotify_exporter.auth import SpotifySetupError, get_spotify_client
 from spotify_exporter.exporter import export_to_csv, export_to_json
 from spotify_exporter.fetcher import (
     fetch_liked_songs,
@@ -47,6 +47,9 @@ class SpotifyExporterCore:
         """
         try:
             self.sp = get_spotify_client()
+        except SpotifySetupError as exc:
+            logger.error(f"Spotify setup is invalid: {exc}")
+            raise SpotifyAuthenticationError(str(exc)) from exc
         except Exception as exc:
             logger.error(f"Authentication failed: {exc}")
             raise SpotifyAuthenticationError(

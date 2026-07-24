@@ -1,12 +1,17 @@
 import argparse
 import sys
+from typing import cast
 
 from loguru import logger
 
+from spotify_exporter.auth import SpotifySetupError, inspect_spotify_setup
 from spotify_exporter.core import (
+    DataType,
+    ExportFormat,
     ExportRequest,
     SpotifyAuthenticationError,
     SpotifyExporterCore,
+    TimeRange,
 )
 
 
@@ -28,8 +33,7 @@ def main() -> None:
         "--data",
         type=str,
         choices=["liked_songs", "playlists", "top_tracks", "top_artists", "all"],
-        required=True,
-        help="The type of data you want to export.",
+        help="The type of data you want to export. Required unless --check-setup is used.",
     )
 
     parser.add_argument(
@@ -55,12 +59,34 @@ def main() -> None:
         help="Directory to save the exports. (Default: 'exports')",
     )
 
+    parser.add_argument(
+        "--check-setup",
+        action="store_true",
+        help="Validate Spotify OAuth settings and callback port without exporting data.",
+    )
+
     args = parser.parse_args()
 
+    if args.check_setup:
+        try:
+            setup = inspect_spotify_setup()
+        except SpotifySetupError as exc:
+            logger.error(str(exc))
+            raise SystemExit(1) from exc
+
+        logger.success("Spotify setup is valid.")
+        logger.info("Authentication flow: Authorization Code with PKCE")
+        logger.info(f"Automatic callback: {setup.redirect_uri}")
+        logger.info(f"Token cache: {setup.cache_path}")
+        return
+
+    if args.data is None:
+        parser.error("--data is required unless --check-setup is used.")
+
     req = ExportRequest(
-        data_type=args.data,  # type: ignore
-        format=args.format,  # type: ignore
-        time_range=args.time_range,  # type: ignore
+        data_type=cast(DataType, args.data),
+        format=cast(ExportFormat, args.format),
+        time_range=cast(TimeRange, args.time_range),
         out_dir=args.out_dir,
     )
 

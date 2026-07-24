@@ -1,60 +1,176 @@
+"""Spotify authentication and local OAuth setup validation."""
+
 import os
+import secrets
+import socket
+from dataclasses import dataclass
+from pathlib import Path
+from threading import Lock
+from urllib.parse import urlparse
 
 import spotipy
 from dotenv import load_dotenv
 from loguru import logger
-from spotipy.oauth2 import SpotifyOAuth
+from platformdirs import user_cache_path
+from spotipy.cache_handler import CacheFileHandler
+from spotipy.oauth2 import SpotifyPKCE
+
+DEFAULT_REDIRECT_URI = "http://127.0.0.1:8080/callback"
+SPOTIFY_SCOPES = (
+    "user-library-read",
+    "playlist-read-private",
+    "playlist-read-collaborative",
+    "user-top-read",
+)
+
+_AUTH_LOCK = Lock()
 
 
-def get_spotify_client() -> spotipy.Spotify:
-    """
-    Initializes and returns a Spotipy client using OAuth.
+class SpotifySetupError(ValueError):
+    """Raised when local Spotify OAuth settings cannot support authentication."""
 
-    Requires SPOTIPY_CLIENT_ID, SPOTIPY_CLIENT_SECRET, and SPOTIPY_REDIRECT_URI
-    to be set in the environment or a .env file.
+
+@dataclass(frozen=True)
+class SpotifySetup:
+    """Validated, non-secret Spotify OAuth configuration."""
+
+    client_id: str
+    redirect_uri: str
+    callback_port: int
+    cache_path: Path
+
+
+def load_spotify_setup() -> SpotifySetup:
+    """Load and validate Spotify settings from the environment or ``.env``.
 
     Returns:
-        spotipy.Spotify: An authenticated Spotify client instance.
+        Validated settings for the automatic PKCE loopback flow.
 
     Raises:
-        ValueError: If client credentials are not found in the environment.
+        SpotifySetupError: If required settings are missing or the redirect URI
+            cannot be captured automatically by the local application.
     """
     load_dotenv()
 
-    client_id = os.getenv("SPOTIPY_CLIENT_ID")
-    client_secret = os.getenv("SPOTIPY_CLIENT_SECRET")
-    redirect_uri = os.getenv("SPOTIPY_REDIRECT_URI", "http://127.0.0.1:8080/callback")
+    client_id = os.getenv("SPOTIPY_CLIENT_ID", "").strip()
+    redirect_uri = os.getenv("SPOTIPY_REDIRECT_URI", DEFAULT_REDIRECT_URI).strip()
 
-    if not client_id or not client_secret:
-        logger.error("Spotify API credentials not found. Please check your .env file.")
-        raise ValueError("Missing SPOTIPY_CLIENT_ID or SPOTIPY_CLIENT_SECRET")
+    if not client_id:
+        raise SpotifySetupError(
+            "SPOTIPY_CLIENT_ID is missing. Create a Spotify Developer app, select "
+            "Web API, then add its Client ID to your .env file."
+        )
 
-    scopes = [
-        "user-library-read",  # Liked songs
-        "playlist-read-private",  # Private playlists
-        "playlist-read-collaborative",  # Collaborative playlists
-        "user-top-read",  # Top artists and tracks
-    ]
+    callback_port = _validate_loopback_redirect(redirect_uri)
+    configured_cache_path = os.getenv("SPOTIPY_CACHE_PATH", "").strip()
+    cache_path = (
+        Path(configured_cache_path).expanduser()
+        if configured_cache_path
+        else user_cache_path("spotify-exporter") / "spotify-token.json"
+    )
+    _prepare_cache_directory(cache_path)
 
-    logger.info("Initializing Spotify client and starting OAuth flow...")
-    auth_manager = SpotifyOAuth(
+    return SpotifySetup(
         client_id=client_id,
-        client_secret=client_secret,
         redirect_uri=redirect_uri,
-        scope=" ".join(scopes),
-        open_browser=True,
+        callback_port=callback_port,
+        cache_path=cache_path,
     )
 
-    sp = spotipy.Spotify(auth_manager=auth_manager)
-    logger.success("Spotify client initialized successfully.")
-    return sp
+
+def inspect_spotify_setup() -> SpotifySetup:
+    """Validate configuration and confirm that the callback port is available."""
+    setup = load_spotify_setup()
+
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as callback_socket:
+            callback_socket.bind(("127.0.0.1", setup.callback_port))
+    except OSError as exc:
+        raise SpotifySetupError(
+            f"Callback port {setup.callback_port} is unavailable. Stop the process using "
+            "that port or configure the same free loopback port in both Spotify Dashboard "
+            "and SPOTIPY_REDIRECT_URI."
+        ) from exc
+
+    return setup
+
+
+def get_spotify_client() -> spotipy.Spotify:
+    """Return an authenticated Spotipy client using PKCE and a local callback.
+
+    The first call opens Spotify in the user's browser. Spotipy temporarily
+    listens on the configured ``127.0.0.1`` port, captures the authorization
+    code automatically, and stores the resulting refreshable token in the
+    per-user cache directory.
+
+    Returns:
+        An authenticated Spotify client.
+
+    Raises:
+        SpotifySetupError: If local OAuth configuration is invalid or the
+            callback listener cannot start.
+    """
+    setup = load_spotify_setup()
+    cache_handler = CacheFileHandler(cache_path=str(setup.cache_path))
+    auth_manager = SpotifyPKCE(
+        client_id=setup.client_id,
+        redirect_uri=setup.redirect_uri,
+        scope=" ".join(SPOTIFY_SCOPES),
+        state=secrets.token_urlsafe(32),
+        open_browser=True,
+        cache_handler=cache_handler,
+    )
+
+    logger.info("Authenticating with Spotify using PKCE and an automatic loopback callback...")
+    try:
+        with _AUTH_LOCK:
+            auth_manager.get_access_token()
+    except OSError as exc:
+        raise SpotifySetupError(
+            f"Could not start the callback listener on 127.0.0.1:{setup.callback_port}. "
+            "Run 'spotify-cli --check-setup' and make sure the port is free."
+        ) from exc
+
+    client = spotipy.Spotify(auth_manager=auth_manager)
+    logger.success("Spotify client authenticated successfully.")
+    return client
+
+
+def _validate_loopback_redirect(redirect_uri: str) -> int:
+    """Return the port from a redirect URI supported by Spotipy auto-capture."""
+    try:
+        parsed = urlparse(redirect_uri)
+        port = parsed.port
+    except ValueError as exc:
+        raise SpotifySetupError(
+            f"SPOTIPY_REDIRECT_URI has an invalid port: {redirect_uri}"
+        ) from exc
+
+    if parsed.scheme != "http" or parsed.hostname != "127.0.0.1" or port is None:
+        raise SpotifySetupError(
+            "SPOTIPY_REDIRECT_URI must use an automatic local callback such as "
+            f"{DEFAULT_REDIRECT_URI}. Use plain http, the literal 127.0.0.1 address, "
+            "and an explicit port; do not use localhost, https, Google, or another website."
+        )
+
+    if parsed.username or parsed.password or parsed.query or parsed.fragment:
+        raise SpotifySetupError(
+            "SPOTIPY_REDIRECT_URI cannot contain credentials, a query string, or a fragment."
+        )
+
+    return port
+
+
+def _prepare_cache_directory(cache_path: Path) -> None:
+    """Create the private parent directory used for the OAuth token cache."""
+    cache_directory = cache_path.parent
+    cache_directory.mkdir(mode=0o700, parents=True, exist_ok=True)
 
 
 if __name__ == "__main__":
-    # Test the authentication
     try:
-        test_sp = get_spotify_client()
-        user_info = test_sp.current_user()
+        spotify_client = get_spotify_client()
+        user_info = spotify_client.current_user()
         if user_info:
             display_name = user_info.get("display_name", user_info.get("id"))
             logger.info(f"Authenticated as: {display_name}")

@@ -3,6 +3,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from spotify_exporter.auth import SpotifySetupError
 from spotify_exporter.core import (
     ExportRequest,
     SpotifyAuthenticationError,
@@ -10,11 +11,14 @@ from spotify_exporter.core import (
 )
 
 
-@patch("spotify_exporter.core.get_spotify_client", side_effect=ValueError("bad credentials"))
-def test_authentication_error_is_structured(mock_get_client) -> None:
+@patch(
+    "spotify_exporter.core.get_spotify_client",
+    side_effect=SpotifySetupError("Use the automatic loopback callback."),
+)
+def test_setup_error_is_preserved_for_interfaces(mock_get_client) -> None:
     core = SpotifyExporterCore()
 
-    with pytest.raises(SpotifyAuthenticationError, match="Could not authenticate"):
+    with pytest.raises(SpotifyAuthenticationError, match="automatic loopback"):
         core.authenticate()
 
     assert not core.is_authenticated()

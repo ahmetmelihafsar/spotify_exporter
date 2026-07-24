@@ -3,6 +3,7 @@ from unittest.mock import patch
 
 import pytest
 
+from spotify_exporter.auth import SpotifySetup, SpotifySetupError
 from spotify_exporter.cli import main as cli_main
 from spotify_exporter.core import SpotifyAuthenticationError
 
@@ -40,5 +41,37 @@ def test_cli_auth_failure_returns_nonzero_exit(mock_execute):
     with patch.object(sys, "argv", ["spotify-cli", "--data", "liked_songs"]):
         with pytest.raises(SystemExit) as exc_info:
             cli_main()
+
+    assert exc_info.value.code == 1
+
+
+@patch("spotify_exporter.cli.inspect_spotify_setup")
+def test_cli_setup_check_does_not_start_an_export(mock_inspect, tmp_path):
+    mock_inspect.return_value = SpotifySetup(
+        client_id="client-id",
+        redirect_uri="http://127.0.0.1:8080/callback",
+        callback_port=8080,
+        cache_path=tmp_path / "spotify-token.json",
+    )
+
+    with (
+        patch.object(sys, "argv", ["spotify-cli", "--check-setup"]),
+        patch("spotify_exporter.cli.SpotifyExporterCore.execute_export") as mock_export,
+    ):
+        cli_main()
+
+    mock_inspect.assert_called_once_with()
+    mock_export.assert_not_called()
+
+
+@patch("spotify_exporter.cli.inspect_spotify_setup")
+def test_cli_setup_check_returns_nonzero_for_invalid_config(mock_inspect):
+    mock_inspect.side_effect = SpotifySetupError("Use a loopback redirect")
+
+    with (
+        patch.object(sys, "argv", ["spotify-cli", "--check-setup"]),
+        pytest.raises(SystemExit) as exc_info,
+    ):
+        cli_main()
 
     assert exc_info.value.code == 1
