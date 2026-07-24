@@ -1,4 +1,5 @@
 import json
+import sqlite3
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -99,7 +100,7 @@ def test_all_export_continues_after_a_dataset_failure(
     mock_fetch_liked_songs.assert_called_once_with(core.sp)
     mock_fetch_playlists.assert_called_once_with(core.sp)
     assert mock_fetch_top_items.call_count == 2
-    mock_fetch_recently_played.assert_called_once_with(core.sp)
+    mock_fetch_recently_played.assert_called_once_with(core.sp, after_ms=None)
     mock_fetch_saved_albums.assert_called_once_with(core.sp)
     mock_fetch_followed_artists.assert_called_once_with(core.sp)
     mock_fetch_saved_shows.assert_called_once_with(core.sp)
@@ -152,7 +153,7 @@ def test_recently_played_is_available_as_a_standalone_export(mock_fetch, tmp_pat
     )
 
     assert json.loads((tmp_path / "recently_played.json").read_text())[0]["track_id"] == "track-1"
-    mock_fetch.assert_called_once_with(core.sp)
+    mock_fetch.assert_called_once_with(core.sp, after_ms=None)
 
 
 @patch("spotify_exporter.core.fetch_liked_songs", return_value=[{"id": "track-1"}])
@@ -197,3 +198,44 @@ def test_cancelled_export_records_cancelled_manifest(tmp_path) -> None:
     manifest = json.loads((tmp_path / "manifest.json").read_text())
     assert manifest["status"] == "cancelled"
     assert events[-1].stage == "cancelled"
+
+
+@patch(
+    "spotify_exporter.core.fetch_recently_played",
+    side_effect=[
+        [
+            {
+                "played_at": "2026-07-25T10:00:00Z",
+                "track_id": "track-1",
+                "context_uri": "",
+            }
+        ],
+        [],
+    ],
+)
+def test_sqlite_archive_drives_incremental_recent_play_fetch(mock_fetch, tmp_path) -> None:
+    archive_path = tmp_path / "archive.sqlite3"
+    request = ExportRequest(
+        data_type="recently_played",
+        format="json",
+        out_dir=str(tmp_path / "exports"),
+        output_mode="overwrite",
+        archive_path=str(archive_path),
+    )
+
+    for _ in range(2):
+        core = SpotifyExporterCore()
+        core.sp = MagicMock()
+        core.execute_export(request)
+
+    assert mock_fetch.call_args_list[0].kwargs == {"after_ms": None}
+    assert mock_fetch.call_args_list[1].kwargs == {"after_ms": 1784973600000}
+
+    with sqlite3.connect(archive_path) as connection:
+        runs = connection.execute(
+            "SELECT status FROM export_runs ORDER BY started_at, rowid"
+        ).fetchall()
+        record_count = connection.execute("SELECT COUNT(*) FROM archive_records").fetchone()
+
+    assert runs == [("completed",), ("completed",)]
+    assert record_count == (1,)

@@ -52,6 +52,7 @@ class ExportRequestPayload(BaseModel):
     time_range: TimeRange = "medium_term"
     out_dir: str = "exports"
     output_mode: OutputMode = "timestamped"
+    archive_path: str | None = None
 
 
 def get_core() -> SpotifyExporterCore:
@@ -71,6 +72,7 @@ def export_data(
         time_range=payload.time_range,
         out_dir=payload.out_dir,
         output_mode=payload.output_mode,
+        archive_path=payload.archive_path,
     )
 
     try:

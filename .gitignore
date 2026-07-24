@@ -9,3 +9,6 @@ exports/
 .ruff_cache/
 .mypy_cache/
 test_exports/
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm

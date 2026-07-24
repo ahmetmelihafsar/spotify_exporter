@@ -4,6 +4,7 @@ from typing import cast
 
 from loguru import logger
 
+from spotify_exporter.archive import default_archive_path
 from spotify_exporter.auth import (
     SpotifySetupError,
     get_spotify_setup_steps,
@@ -88,6 +89,18 @@ def main() -> None:
     )
 
     parser.add_argument(
+        "--archive",
+        nargs="?",
+        const=str(default_archive_path()),
+        default=None,
+        metavar="PATH",
+        help=(
+            "Persist records and run snapshots in SQLite. With no PATH, use the "
+            "operating system's private application-data directory."
+        ),
+    )
+
+    parser.add_argument(
         "--check-setup",
         action="store_true",
         help="Validate Spotify OAuth settings and callback port without exporting data.",
@@ -128,6 +141,7 @@ def main() -> None:
         time_range=cast(TimeRange, args.time_range),
         out_dir=args.out_dir,
         output_mode=cast(OutputMode, args.output_mode),
+        archive_path=args.archive,
     )
 
     core = SpotifyExporterCore()

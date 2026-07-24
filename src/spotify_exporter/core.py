@@ -7,6 +7,7 @@ from typing import Any, Literal
 import spotipy
 from loguru import logger
 
+from spotify_exporter.archive import ArchiveRunStatus, ArchiveStore
 from spotify_exporter.auth import SpotifySetupError, get_spotify_client
 from spotify_exporter.exporter import export_records
 from spotify_exporter.fetcher import (
@@ -61,6 +62,7 @@ class ExportRequest:
     time_range: TimeRange = "medium_term"
     out_dir: str = "exports"
     output_mode: OutputMode = "timestamped"
+    archive_path: str | None = None
 
 
 class SpotifyExporterCore:
@@ -76,6 +78,8 @@ class SpotifyExporterCore:
         self.sp: spotipy.Spotify | None = None
         self.progress_callback = progress_callback
         self.cancellation_token = cancellation_token or CancellationToken()
+        self.archive: ArchiveStore | None = None
+        self.archive_run_id: str | None = None
 
     def authenticate(self) -> None:
         """Initialize the Spotify client.
@@ -118,6 +122,7 @@ class SpotifyExporterCore:
         messages = [f"Export directory: {output_directory}"]
 
         try:
+            self._start_archive(req, output_directory, messages)
             if req.data_type in ["liked_songs", "all"]:
                 self._attempt_dataset(
                     "liked_songs",
@@ -183,7 +188,14 @@ class SpotifyExporterCore:
             if req.data_type in ["recently_played", "all"]:
                 self._attempt_dataset(
                     "recently_played",
-                    lambda: fetch_recently_played(sp),
+                    lambda: fetch_recently_played(
+                        sp,
+                        after_ms=(
+                            self.archive.recent_played_after_ms()
+                            if self.archive is not None
+                            else None
+                        ),
+                    ),
                     req,
                     output_directory,
                     manifest,
@@ -250,20 +262,30 @@ class SpotifyExporterCore:
             manifest.cancel(message)
             manifest.write(manifest_path)
             self._emit("cancelled", message)
+            try:
+                self._finish_archive("cancelled")
+            finally:
+                self._close_archive()
             raise
         except Exception as exc:
             manifest.fail(f"{type(exc).__name__}: {exc}")
             manifest.write(manifest_path)
+            try:
+                self._finish_archive("failed")
+            finally:
+                self._close_archive()
             raise
 
         manifest.complete()
         manifest.write(manifest_path)
+        self._finish_archive(manifest.status)
         messages.append(f"Manifest written to {manifest_path}")
         if manifest.status == "partial":
             messages.append("Export completed with errors; see the manifest for details.")
         else:
             messages.append("Export completed successfully!")
         self._emit("completed", messages[-1])
+        self._close_archive()
         return messages
 
     def _attempt_dataset(
@@ -359,8 +381,11 @@ class SpotifyExporterCore:
         """Export one fetched dataset before moving on to the next one."""
         self._checkpoint()
         self._emit("writing", f"Writing {name}.", dataset=name)
+        records = data
+        if self.archive is not None and self.archive_run_id is not None:
+            records = self.archive.capture_dataset(self.archive_run_id, name, records)
         result = export_records(
-            data,
+            records,
             output_directory / name,
             include_csv=req.format in ["csv", "both"],
             include_json=req.format in ["json", "both"],
@@ -411,6 +436,32 @@ class SpotifyExporterCore:
             dataset=dataset,
             records=records,
         )
+
+    def _start_archive(
+        self,
+        req: ExportRequest,
+        output_directory: Path,
+        messages: list[str],
+    ) -> None:
+        """Open the optional persistent archive and start a run."""
+        if req.archive_path is None:
+            return
+        archive = ArchiveStore(Path(req.archive_path))
+        self.archive = archive
+        self.archive_run_id = archive.begin_run(asdict(req), str(output_directory))
+        messages.append(f"SQLite archive: {archive.path}")
+
+    def _finish_archive(self, status: ArchiveRunStatus) -> None:
+        """Finish the active archive run if one exists."""
+        if self.archive is not None and self.archive_run_id is not None:
+            self.archive.finish_run(self.archive_run_id, status)
+
+    def _close_archive(self) -> None:
+        """Close and forget the active archive connection."""
+        if self.archive is not None:
+            self.archive.close()
+        self.archive = None
+        self.archive_run_id = None
 
     @staticmethod
     def _prepare_output_directory(req: ExportRequest) -> Path:

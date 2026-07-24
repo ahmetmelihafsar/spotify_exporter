@@ -28,6 +28,7 @@ def test_export_api_success(mock_execute):
         "format": "csv",
         "time_range": "medium_term",
         "out_dir": "test_exports",
+        "archive_path": "/tmp/test-spotify-archive.sqlite3",
     }
 
     response = client.post("/api/export", json=payload)
@@ -35,6 +36,8 @@ def test_export_api_success(mock_execute):
     assert response.status_code == 200
     assert response.json()["status"] == "success"
     assert "Exported liked_songs to" in response.json()["messages"][0]
+    request = mock_execute.call_args.args[0]
+    assert request.archive_path == "/tmp/test-spotify-archive.sqlite3"
 
 
 @patch("spotify_exporter.core.SpotifyExporterCore.execute_export")

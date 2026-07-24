@@ -31,6 +31,8 @@ def test_cli_export(mock_execute, caplog):
         "both",
         "--output-mode",
         "fail",
+        "--archive",
+        "/tmp/test-spotify-archive.sqlite3",
     ]
     with patch.object(sys, "argv", test_args):
         cli_main()
@@ -41,6 +43,7 @@ def test_cli_export(mock_execute, caplog):
     assert called_req.data_type == "top_artists"
     assert called_req.format == "both"
     assert called_req.output_mode == "fail"
+    assert called_req.archive_path == "/tmp/test-spotify-archive.sqlite3"
 
 
 @patch("spotify_exporter.cli.SpotifyExporterCore.execute_export")

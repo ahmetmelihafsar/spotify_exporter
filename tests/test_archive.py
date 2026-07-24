@@ -1,0 +1,112 @@
+import json
+import sqlite3
+
+import pytest
+
+from spotify_exporter.archive import ArchiveStore, record_key
+
+
+def test_archive_deduplicates_records_and_preserves_run_snapshots(tmp_path) -> None:
+    archive_path = tmp_path / "private" / "archive.sqlite3"
+    archive = ArchiveStore(archive_path)
+    first_run = archive.begin_run({"data_type": "liked_songs"}, "exports/one")
+    first_records = list(
+        archive.capture_dataset(
+            first_run,
+            "liked_songs",
+            [{"id": "track-1", "name": "Original"}],
+        )
+    )
+    archive.finish_run(first_run, "completed")
+
+    second_run = archive.begin_run({"data_type": "liked_songs"}, "exports/two")
+    list(
+        archive.capture_dataset(
+            second_run,
+            "liked_songs",
+            [
+                {"id": "track-1", "name": "Updated"},
+                {"id": "track-2", "name": "New"},
+            ],
+        )
+    )
+    archive.finish_run(second_run, "completed")
+    archive.close()
+
+    assert first_records == [{"id": "track-1", "name": "Original"}]
+    with sqlite3.connect(archive_path) as connection:
+        archived = connection.execute(
+            "SELECT record_json FROM archive_records ORDER BY record_key"
+        ).fetchall()
+        snapshots = connection.execute(
+            """
+            SELECT run_id, change_kind
+            FROM run_records
+            ORDER BY run_id, record_key
+            """
+        ).fetchall()
+
+    assert len(archived) == 2
+    assert {json.loads(row[0])["name"] for row in archived} == {"Updated", "New"}
+    assert len(snapshots) == 3
+    assert {row[1] for row in snapshots} == {"new", "updated"}
+    assert archive_path.stat().st_mode & 0o777 == 0o600
+
+
+def test_archive_updates_recent_play_cursor_only_after_success(tmp_path) -> None:
+    archive = ArchiveStore(tmp_path / "archive.sqlite3")
+    run_id = archive.begin_run({}, "exports")
+
+    list(
+        archive.capture_dataset(
+            run_id,
+            "recently_played",
+            [
+                {
+                    "played_at": "2026-07-25T10:00:00.123Z",
+                    "track_id": "track-1",
+                    "context_uri": "",
+                }
+            ],
+        )
+    )
+
+    assert archive.recent_played_after_ms() == 1784973600123
+    archive.close()
+
+
+def test_archive_rolls_back_a_dataset_when_source_fails(tmp_path) -> None:
+    archive = ArchiveStore(tmp_path / "archive.sqlite3")
+    run_id = archive.begin_run({}, "exports")
+
+    def failing_records():
+        yield {"id": "track-1"}
+        raise RuntimeError("source failed")
+
+    with pytest.raises(RuntimeError, match="source failed"):
+        list(archive.capture_dataset(run_id, "liked_songs", failing_records()))
+
+    count = archive.connection.execute("SELECT COUNT(*) FROM archive_records").fetchone()
+    assert count == (0,)
+    archive.close()
+
+
+def test_record_keys_distinguish_playlist_positions_and_recent_plays() -> None:
+    first_membership = {
+        "playlist_id": "playlist-1",
+        "track_id": "track-1",
+        "added_at": "2026-01-01",
+        "position": 1,
+    }
+    moved_membership = {**first_membership, "position": 2}
+    first_play = {
+        "played_at": "2026-01-01T10:00:00Z",
+        "track_id": "track-1",
+        "context_uri": "",
+    }
+    later_play = {**first_play, "played_at": "2026-01-01T11:00:00Z"}
+
+    assert record_key("playlist_tracks", first_membership) != record_key(
+        "playlist_tracks", moved_membership
+    )
+    assert record_key("recently_played", first_play) != record_key("recently_played", later_play)

@@ -7,6 +7,8 @@
 - Added the required read-only Spotify scopes.
 - Changed API metrics omitted by Spotify from a misleading zero to `null` and advanced
   the export schema to version 2.
+- Added an opt-in transactional SQLite archive with stable record identities, immutable
+  run snapshots, deduplication, and incremental recent-play cursors.
 
 ## 0.2.0 - 2026-07-25
 

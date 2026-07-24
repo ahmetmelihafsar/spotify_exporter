@@ -132,6 +132,10 @@ class SpotifyExporterGUI(QMainWindow):
         self.output_mode_combo.addItems(["timestamped", "fail", "overwrite"])
         form_layout.addRow("Output Mode:", self.output_mode_combo)
 
+        self.archive_path_input = QLineEdit()
+        self.archive_path_input.setPlaceholderText("Optional SQLite archive path")
+        form_layout.addRow("SQLite Archive:", self.archive_path_input)
+
         main_layout.addLayout(form_layout)
 
         # Export Button
@@ -157,6 +161,7 @@ class SpotifyExporterGUI(QMainWindow):
         time_range = self.time_range_combo.currentText()
         out_dir = self.out_dir_input.text()
         output_mode = self.output_mode_combo.currentText()
+        archive_path = self.archive_path_input.text().strip() or None
 
         req = ExportRequest(
             data_type=data_type,  # type: ignore
@@ -164,6 +169,7 @@ class SpotifyExporterGUI(QMainWindow):
             time_range=time_range,  # type: ignore
             out_dir=out_dir,
             output_mode=output_mode,  # type: ignore
+            archive_path=archive_path,
         )
 
         self.export_btn.setEnabled(False)

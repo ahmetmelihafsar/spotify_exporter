@@ -119,6 +119,12 @@ class SpotifyExporterTUI(App[None]):
                 value="timestamped",
             )
 
+            yield Static("SQLite Archive (optional path):")
+            yield Input(
+                placeholder="Leave empty to disable persistent history",
+                id="input_archive_path",
+            )
+
             with Vertical(classes="row"):
                 yield Button("Export Data", id="btn_export", variant="primary")
                 yield Button("Cancel Export", id="btn_cancel", disabled=True)
@@ -198,12 +204,14 @@ class SpotifyExporterTUI(App[None]):
             time_range_sel = self.query_one("#select_time_range", Select)
             output_mode_sel = self.query_one("#select_output_mode", Select)
             out_input = self.query_one("#input_out_dir", Input)
+            archive_input = self.query_one("#input_archive_path", Input)
 
             data_val = data_sel.value
             format_val = format_sel.value
             time_range_val = time_range_sel.value
             output_mode_val = output_mode_sel.value
             out_val = out_input.value
+            archive_val = archive_input.value.strip() or None
 
             if not data_val:
                 self.log_message("Please select a data type!")
@@ -215,6 +223,7 @@ class SpotifyExporterTUI(App[None]):
                 time_range=time_range_val,  # type: ignore
                 out_dir=out_val,
                 output_mode=output_mode_val,  # type: ignore
+                archive_path=archive_val,
             )
 
             self.log_message(f"Starting export: {data_val} -> {format_val} at '{out_val}'")

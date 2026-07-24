@@ -112,7 +112,8 @@ uv run spotify-cli \
   --format both \
   --time-range medium_term \
   --out-dir exports \
-  --output-mode timestamped
+  --output-mode timestamped \
+  --archive
 ```
 
 Arguments:
@@ -126,6 +127,9 @@ Arguments:
 - `--out-dir`: destination directory; defaults to `exports`.
 - `--output-mode`: `timestamped` (default), `fail`, or `overwrite`. Timestamped mode
   creates a new run directory; overwrite mode replaces files atomically.
+- `--archive [PATH]`: additionally keep a deduplicated SQLite history. Omitting `PATH`
+  uses the operating system's private application-data directory. Omitting the option
+  disables persistent history.
 
 ### Terminal UI
 
@@ -221,6 +225,28 @@ exports can preserve that data over time, but the exporter cannot reconstruct li
 events that Spotify no longer returns. Fields Spotify omits under current Development
 Mode, such as some popularity and follower metrics, are exported as `null` instead of the
 misleading value `0`.
+
+## Persistent SQLite archive
+
+CSV and JSON remain the portable export formats. Enabling `--archive` also stores every
+normalized record plus an immutable snapshot for each run in SQLite. Repeated records are
+updated in place in the current archive while their per-run snapshots remain available
+for comparisons.
+
+For `recently_played`, the archive remembers the newest successfully committed
+`played_at` timestamp. The next archived export asks Spotify only for later events. A
+dataset is added in one transaction while its CSV/JSON file is being written; if either
+source reading or file writing fails, that dataset's database changes are rolled back.
+
+The default archive is:
+
+```text
+<operating-system application data>/spotify-exporter/spotify-archive.sqlite3
+```
+
+Use an explicit location with `--archive /absolute/path/archive.sqlite3`. SQLite archive
+files and their sidecars are ignored by this repository. They contain personal listening
+metadata and should not be committed or shared unintentionally.
 
 ## Development and quality checks
 

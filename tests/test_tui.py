@@ -17,6 +17,7 @@ async def test_tui_layout():
         time_range_sel = app.query_one("#select_time_range", Select)
         output_mode_sel = app.query_one("#select_output_mode", Select)
         out_input = app.query_one("#input_out_dir", Input)
+        archive_input = app.query_one("#input_archive_path", Input)
         setup_guide = app.query_one("#setup-guide", Static)
 
         assert data_sel is not None
@@ -24,6 +25,7 @@ async def test_tui_layout():
         assert time_range_sel.value == "medium_term"
         assert output_mode_sel.value == "timestamped"
         assert out_input.value == "exports"
+        assert archive_input.value == ""
         assert "Spotify Premium" in str(setup_guide.render())
 
 
