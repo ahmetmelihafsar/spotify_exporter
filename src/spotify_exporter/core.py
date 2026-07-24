@@ -10,8 +10,14 @@ from loguru import logger
 from spotify_exporter.auth import SpotifySetupError, get_spotify_client
 from spotify_exporter.exporter import export_records
 from spotify_exporter.fetcher import (
+    fetch_followed_artists,
     fetch_liked_songs,
     fetch_playlists,
+    fetch_recently_played,
+    fetch_saved_albums,
+    fetch_saved_audiobooks,
+    fetch_saved_episodes,
+    fetch_saved_shows,
     fetch_top_items,
     iter_playlist_tracks,
 )
@@ -25,7 +31,19 @@ from spotify_exporter.progress import (
 )
 
 ExportFormat = Literal["csv", "json", "both"]
-DataType = Literal["liked_songs", "playlists", "top_tracks", "top_artists", "all"]
+DataType = Literal[
+    "liked_songs",
+    "playlists",
+    "top_tracks",
+    "top_artists",
+    "recently_played",
+    "saved_albums",
+    "followed_artists",
+    "saved_shows",
+    "saved_episodes",
+    "saved_audiobooks",
+    "all",
+]
 TimeRange = Literal["short_term", "medium_term", "long_term"]
 OutputMode = Literal["timestamped", "fail", "overwrite"]
 
@@ -155,6 +173,72 @@ class SpotifyExporterCore:
                         item_type="artists",
                         time_range=req.time_range,
                     ),
+                    req,
+                    output_directory,
+                    manifest,
+                    manifest_path,
+                    messages,
+                )
+
+            if req.data_type in ["recently_played", "all"]:
+                self._attempt_dataset(
+                    "recently_played",
+                    lambda: fetch_recently_played(sp),
+                    req,
+                    output_directory,
+                    manifest,
+                    manifest_path,
+                    messages,
+                )
+
+            if req.data_type in ["saved_albums", "all"]:
+                self._attempt_dataset(
+                    "saved_albums",
+                    lambda: fetch_saved_albums(sp),
+                    req,
+                    output_directory,
+                    manifest,
+                    manifest_path,
+                    messages,
+                )
+
+            if req.data_type in ["followed_artists", "all"]:
+                self._attempt_dataset(
+                    "followed_artists",
+                    lambda: fetch_followed_artists(sp),
+                    req,
+                    output_directory,
+                    manifest,
+                    manifest_path,
+                    messages,
+                )
+
+            if req.data_type in ["saved_shows", "all"]:
+                self._attempt_dataset(
+                    "saved_shows",
+                    lambda: fetch_saved_shows(sp),
+                    req,
+                    output_directory,
+                    manifest,
+                    manifest_path,
+                    messages,
+                )
+
+            if req.data_type in ["saved_episodes", "all"]:
+                self._attempt_dataset(
+                    "saved_episodes",
+                    lambda: fetch_saved_episodes(sp),
+                    req,
+                    output_directory,
+                    manifest,
+                    manifest_path,
+                    messages,
+                )
+
+            if req.data_type in ["saved_audiobooks", "all"]:
+                self._attempt_dataset(
+                    "saved_audiobooks",
+                    lambda: fetch_saved_audiobooks(sp),
                     req,
                     output_directory,
                     manifest,

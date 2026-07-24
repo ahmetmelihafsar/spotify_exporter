@@ -99,7 +99,21 @@ class SpotifyExporterGUI(QMainWindow):
         form_layout = QFormLayout()
 
         self.data_combo = QComboBox()
-        self.data_combo.addItems(["liked_songs", "playlists", "top_tracks", "top_artists", "all"])
+        self.data_combo.addItems(
+            [
+                "liked_songs",
+                "playlists",
+                "top_tracks",
+                "top_artists",
+                "recently_played",
+                "saved_albums",
+                "followed_artists",
+                "saved_shows",
+                "saved_episodes",
+                "saved_audiobooks",
+                "all",
+            ]
+        )
         form_layout.addRow("Data Type:", self.data_combo)
 
         self.format_combo = QComboBox()

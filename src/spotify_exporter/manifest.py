@@ -38,7 +38,7 @@ class ExportManifest:
 
     request: dict[str, Any]
     output_directory: str
-    schema_version: int = 1
+    schema_version: int = 2
     application_version: str = field(default_factory=application_version)
     started_at: str = field(default_factory=utc_now)
     completed_at: str | None = None

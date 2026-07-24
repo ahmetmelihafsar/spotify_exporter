@@ -1,6 +1,6 @@
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, cast
 
 import spotipy
 from loguru import logger
@@ -15,6 +15,58 @@ class PlaylistTracksResult:
 
     records: list[dict[str, Any]] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
+
+
+def _nullable_int(data: dict[str, Any], key: str) -> int | None:
+    """Return an integer field without inventing a value when Spotify omits it."""
+    value = data.get(key)
+    return value if isinstance(value, int) else None
+
+
+def _nested_nullable_int(data: dict[str, Any], container: str, key: str) -> int | None:
+    """Return an optional integer from a nested Spotify object."""
+    nested = data.get(container)
+    if not isinstance(nested, dict):
+        return None
+    value = nested.get(key)
+    return value if isinstance(value, int) else None
+
+
+def _join_names(items: object) -> str:
+    """Join the names from a Spotify object list."""
+    if not isinstance(items, list):
+        return ""
+    names: list[str] = []
+    for item in cast(list[object], items):
+        item_dict = _as_dict(item)
+        if item_dict and item_dict.get("name"):
+            names.append(str(item_dict["name"]))
+    return ", ".join(names)
+
+
+def _as_dict(value: object) -> dict[str, Any] | None:
+    """Narrow an untyped API object to a string-keyed dictionary."""
+    if not isinstance(value, dict):
+        return None
+    return cast(dict[str, Any], value)
+
+
+def _collect_offset_pages(
+    sp: spotipy.Spotify,
+    first_page: dict[str, Any] | None,
+) -> list[dict[str, Any]]:
+    """Collect items from a standard Spotify paging object."""
+    if not first_page:
+        return []
+    items = list(first_page.get("items") or [])
+    page = first_page
+    while page.get("next"):
+        next_page = sp.next(page)
+        if not next_page:
+            break
+        page = next_page
+        items.extend(page.get("items") or [])
+    return [item for item in items if isinstance(item, dict)]
 
 
 def fetch_liked_songs(sp: spotipy.Spotify) -> list[dict[str, Any]]:
@@ -59,7 +111,7 @@ def fetch_liked_songs(sp: spotipy.Spotify) -> list[dict[str, Any]]:
                 ),
                 "album": track.get("album", {}).get("name", ""),
                 "duration_ms": track.get("duration_ms", 0),
-                "popularity": track.get("popularity", 0),
+                "popularity": _nullable_int(track, "popularity"),
                 "url": track.get("external_urls", {}).get("spotify", ""),
             }
         )
@@ -292,7 +344,7 @@ def fetch_top_items(
                         [artist.get("name", "") for artist in item.get("artists", [])]
                     ),
                     "album": item.get("album", {}).get("name", ""),
-                    "popularity": item.get("popularity", 0),
+                    "popularity": _nullable_int(item, "popularity"),
                     "url": item.get("external_urls", {}).get("spotify", ""),
                 }
             )
@@ -303,10 +355,191 @@ def fetch_top_items(
                     "id": item.get("id", ""),
                     "name": item.get("name", ""),
                     "genres": ", ".join(item.get("genres", [])),
-                    "popularity": item.get("popularity", 0),
-                    "followers": item.get("followers", {}).get("total", 0),
+                    "popularity": _nullable_int(item, "popularity"),
+                    "followers": _nested_nullable_int(item, "followers", "total"),
                     "url": item.get("external_urls", {}).get("spotify", ""),
                 }
             )
 
     return processed_items
+
+
+def fetch_recently_played(
+    sp: spotipy.Spotify,
+    *,
+    after_ms: int | None = None,
+) -> list[dict[str, Any]]:
+    """Fetch the user's available recent listening history.
+
+    Args:
+        sp: Authenticated Spotipy client.
+        after_ms: Optional Unix timestamp in milliseconds for incremental reads.
+
+    Returns:
+        Flattened play events ordered as returned by Spotify.
+    """
+    kwargs: dict[str, int] = {"limit": 50}
+    if after_ms is not None:
+        kwargs["after"] = after_ms
+    page = sp.current_user_recently_played(**kwargs)
+    items = _collect_offset_pages(sp, page)
+    records: list[dict[str, Any]] = []
+    for item in items:
+        track = _as_dict(item.get("track"))
+        if track is None:
+            continue
+        context = _as_dict(item.get("context"))
+        album = _as_dict(track.get("album")) or {}
+        external_urls = _as_dict(track.get("external_urls")) or {}
+        records.append(
+            {
+                "played_at": item.get("played_at", ""),
+                "context_uri": context.get("uri", "") if context else "",
+                "track_id": track.get("id", ""),
+                "track_name": track.get("name", ""),
+                "artists": _join_names(track.get("artists")),
+                "album": album.get("name", ""),
+                "duration_ms": _nullable_int(track, "duration_ms"),
+                "popularity": _nullable_int(track, "popularity"),
+                "track_url": external_urls.get("spotify", ""),
+            }
+        )
+    logger.success(f"Successfully fetched {len(records)} recent play events.")
+    return records
+
+
+def fetch_saved_albums(sp: spotipy.Spotify) -> list[dict[str, Any]]:
+    """Fetch and flatten every album saved by the current user."""
+    items = _collect_offset_pages(sp, sp.current_user_saved_albums(limit=50))
+    records: list[dict[str, Any]] = []
+    for item in items:
+        album = _as_dict(item.get("album"))
+        if album is None:
+            continue
+        external_urls = _as_dict(album.get("external_urls")) or {}
+        records.append(
+            {
+                "added_at": item.get("added_at", ""),
+                "id": album.get("id", ""),
+                "name": album.get("name", ""),
+                "artists": _join_names(album.get("artists")),
+                "album_type": album.get("album_type", ""),
+                "total_tracks": _nullable_int(album, "total_tracks"),
+                "release_date": album.get("release_date", ""),
+                "label": album.get("label", ""),
+                "popularity": _nullable_int(album, "popularity"),
+                "url": external_urls.get("spotify", ""),
+            }
+        )
+    logger.success(f"Successfully fetched {len(records)} saved albums.")
+    return records
+
+
+def fetch_followed_artists(sp: spotipy.Spotify) -> list[dict[str, Any]]:
+    """Fetch and flatten every artist followed by the current user."""
+    response = sp.current_user_followed_artists(limit=50)
+    page = response.get("artists") if response else None
+    items = _collect_offset_pages(sp, page)
+    records: list[dict[str, Any]] = []
+    for artist in items:
+        external_urls = _as_dict(artist.get("external_urls")) or {}
+        genres = artist.get("genres")
+        records.append(
+            {
+                "id": artist.get("id", ""),
+                "name": artist.get("name", ""),
+                "genres": (
+                    ", ".join(str(genre) for genre in cast(list[object], genres))
+                    if isinstance(genres, list)
+                    else ""
+                ),
+                "popularity": _nullable_int(artist, "popularity"),
+                "followers": _nested_nullable_int(artist, "followers", "total"),
+                "url": external_urls.get("spotify", ""),
+            }
+        )
+    logger.success(f"Successfully fetched {len(records)} followed artists.")
+    return records
+
+
+def fetch_saved_shows(sp: spotipy.Spotify) -> list[dict[str, Any]]:
+    """Fetch and flatten every podcast show saved by the current user."""
+    items = _collect_offset_pages(sp, sp.current_user_saved_shows(limit=50))
+    records: list[dict[str, Any]] = []
+    for item in items:
+        show = _as_dict(item.get("show"))
+        if show is None:
+            continue
+        external_urls = _as_dict(show.get("external_urls")) or {}
+        records.append(
+            {
+                "added_at": item.get("added_at", ""),
+                "id": show.get("id", ""),
+                "name": show.get("name", ""),
+                "publisher": show.get("publisher", ""),
+                "total_episodes": _nullable_int(show, "total_episodes"),
+                "explicit": show.get("explicit"),
+                "description": show.get("description", ""),
+                "url": external_urls.get("spotify", ""),
+            }
+        )
+    logger.success(f"Successfully fetched {len(records)} saved shows.")
+    return records
+
+
+def fetch_saved_episodes(sp: spotipy.Spotify) -> list[dict[str, Any]]:
+    """Fetch and flatten every podcast episode saved by the current user."""
+    items = _collect_offset_pages(sp, sp.current_user_saved_episodes(limit=50))
+    records: list[dict[str, Any]] = []
+    for item in items:
+        episode = _as_dict(item.get("episode"))
+        if episode is None:
+            continue
+        show = _as_dict(episode.get("show"))
+        external_urls = _as_dict(episode.get("external_urls")) or {}
+        records.append(
+            {
+                "added_at": item.get("added_at", ""),
+                "id": episode.get("id", ""),
+                "name": episode.get("name", ""),
+                "show": show.get("name", "") if show else "",
+                "release_date": episode.get("release_date", ""),
+                "duration_ms": _nullable_int(episode, "duration_ms"),
+                "explicit": episode.get("explicit"),
+                "description": episode.get("description", ""),
+                "url": external_urls.get("spotify", ""),
+            }
+        )
+    logger.success(f"Successfully fetched {len(records)} saved episodes.")
+    return records
+
+
+def fetch_saved_audiobooks(sp: spotipy.Spotify) -> list[dict[str, Any]]:
+    """Fetch and flatten every audiobook saved by the current user.
+
+    Spotipy 2.25 does not expose a convenience wrapper for ``/me/audiobooks``,
+    so this uses its standard authenticated GET transport.
+    """
+    authenticated_get = cast(
+        Callable[..., dict[str, Any]],
+        sp._get,  # pyright: ignore[reportPrivateUsage]
+    )
+    first_page = authenticated_get("me/audiobooks", limit=50)
+    items = _collect_offset_pages(sp, first_page)
+    records: list[dict[str, Any]] = []
+    for audiobook in items:
+        external_urls = _as_dict(audiobook.get("external_urls")) or {}
+        records.append(
+            {
+                "id": audiobook.get("id", ""),
+                "name": audiobook.get("name", ""),
+                "authors": _join_names(audiobook.get("authors")),
+                "narrators": _join_names(audiobook.get("narrators")),
+                "publisher": audiobook.get("publisher", ""),
+                "total_chapters": _nullable_int(audiobook, "total_chapters"),
+                "description": audiobook.get("description", ""),
+                "url": external_urls.get("spotify", ""),
+            }
+        )
+    logger.success(f"Successfully fetched {len(records)} saved audiobooks.")
+    return records

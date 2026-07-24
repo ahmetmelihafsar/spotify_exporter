@@ -4,9 +4,15 @@ import pytest
 from spotipy.exceptions import SpotifyException
 
 from spotify_exporter.fetcher import (
+    fetch_followed_artists,
     fetch_liked_songs,
     fetch_playlist_tracks,
     fetch_playlists,
+    fetch_recently_played,
+    fetch_saved_albums,
+    fetch_saved_audiobooks,
+    fetch_saved_episodes,
+    fetch_saved_shows,
     fetch_top_items,
     iter_playlist_tracks,
 )
@@ -164,3 +170,139 @@ def test_playlist_track_stream_honors_cancellation() -> None:
 def test_top_items_reject_unknown_item_type() -> None:
     with pytest.raises(ValueError, match="item_type"):
         fetch_top_items(MagicMock(), item_type="albums")
+
+
+def test_missing_deprecated_metrics_are_exported_as_null() -> None:
+    spotify = MagicMock()
+    track = _track("one", "First")
+    track.pop("popularity")
+    spotify.current_user_saved_tracks.return_value = {
+        "items": [{"added_at": "2026-01-01", "track": track}],
+        "next": None,
+    }
+
+    records = fetch_liked_songs(spotify)
+
+    assert records[0]["popularity"] is None
+
+
+def test_recently_played_supports_incremental_cursor_and_pagination() -> None:
+    first_page = {
+        "items": [
+            {
+                "played_at": "2026-07-25T10:00:00Z",
+                "context": {"uri": "spotify:playlist:one"},
+                "track": _track("one", "First"),
+            }
+        ],
+        "next": "next-page",
+    }
+    second_page = {
+        "items": [
+            {
+                "played_at": "2026-07-25T09:00:00Z",
+                "context": None,
+                "track": _track("two", "Second"),
+            }
+        ],
+        "next": None,
+    }
+    spotify = MagicMock()
+    spotify.current_user_recently_played.return_value = first_page
+    spotify.next.return_value = second_page
+
+    records = fetch_recently_played(spotify, after_ms=123456)
+
+    assert [record["track_id"] for record in records] == ["one", "two"]
+    assert records[0]["context_uri"] == "spotify:playlist:one"
+    spotify.current_user_recently_played.assert_called_once_with(limit=50, after=123456)
+    spotify.next.assert_called_once_with(first_page)
+
+
+def test_saved_albums_and_followed_artists_are_flattened() -> None:
+    spotify = MagicMock()
+    spotify.current_user_saved_albums.return_value = {
+        "items": [
+            {
+                "added_at": "2026-01-01",
+                "album": {
+                    "id": "album-1",
+                    "name": "Album",
+                    "artists": [{"name": "Artist"}],
+                    "total_tracks": 10,
+                    "external_urls": {"spotify": "album-url"},
+                },
+            }
+        ],
+        "next": None,
+    }
+    spotify.current_user_followed_artists.return_value = {
+        "artists": {
+            "items": [
+                {
+                    "id": "artist-1",
+                    "name": "Artist",
+                    "genres": ["indie"],
+                    "external_urls": {"spotify": "artist-url"},
+                }
+            ],
+            "next": None,
+        }
+    }
+
+    albums = fetch_saved_albums(spotify)
+    artists = fetch_followed_artists(spotify)
+
+    assert albums[0]["artists"] == "Artist"
+    assert albums[0]["popularity"] is None
+    assert artists[0]["genres"] == "indie"
+    assert artists[0]["followers"] is None
+
+
+def test_saved_spoken_content_is_flattened() -> None:
+    spotify = MagicMock()
+    spotify.current_user_saved_shows.return_value = {
+        "items": [
+            {
+                "added_at": "2026-01-01",
+                "show": {"id": "show-1", "name": "Show", "total_episodes": 12},
+            }
+        ],
+        "next": None,
+    }
+    spotify.current_user_saved_episodes.return_value = {
+        "items": [
+            {
+                "added_at": "2026-01-02",
+                "episode": {
+                    "id": "episode-1",
+                    "name": "Episode",
+                    "show": {"name": "Show"},
+                    "duration_ms": 1000,
+                },
+            }
+        ],
+        "next": None,
+    }
+    spotify._get.return_value = {
+        "items": [
+            {
+                "id": "book-1",
+                "name": "Book",
+                "authors": [{"name": "Author"}],
+                "narrators": [{"name": "Narrator"}],
+                "total_chapters": 8,
+            }
+        ],
+        "next": None,
+    }
+
+    shows = fetch_saved_shows(spotify)
+    episodes = fetch_saved_episodes(spotify)
+    audiobooks = fetch_saved_audiobooks(spotify)
+
+    assert shows[0]["name"] == "Show"
+    assert episodes[0]["show"] == "Show"
+    assert audiobooks[0]["authors"] == "Author"
+    assert audiobooks[0]["narrators"] == "Narrator"
+    spotify._get.assert_called_once_with("me/audiobooks", limit=50)

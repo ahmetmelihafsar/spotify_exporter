@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Added recent plays, saved albums, followed artists, saved shows, saved episodes, and
+  saved audiobooks as first-class exports across every interface.
+- Added the required read-only Spotify scopes.
+- Changed API metrics omitted by Spotify from a misleading zero to `null` and advanced
+  the export schema to version 2.
+
 ## 0.2.0 - 2026-07-25
 
 - Added automatic PKCE loopback authentication and setup diagnostics.

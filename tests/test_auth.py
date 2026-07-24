@@ -53,6 +53,8 @@ def test_client_uses_pkce_without_a_client_secret(monkeypatch, tmp_path) -> None
     assert oauth_kwargs["client_id"] == "client-id"
     assert oauth_kwargs["redirect_uri"] == DEFAULT_REDIRECT_URI
     assert "user-library-read" in oauth_kwargs["scope"]
+    assert "user-read-recently-played" in oauth_kwargs["scope"]
+    assert "user-follow-read" in oauth_kwargs["scope"]
     assert len(oauth_kwargs["state"]) >= 32
     mock_pkce.return_value.get_access_token.assert_called_once_with()
     mock_spotify.assert_called_once_with(auth_manager=mock_pkce.return_value)

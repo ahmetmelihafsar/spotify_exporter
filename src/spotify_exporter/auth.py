@@ -22,6 +22,8 @@ SPOTIFY_SCOPES = (
     "playlist-read-private",
     "playlist-read-collaborative",
     "user-top-read",
+    "user-read-recently-played",
+    "user-follow-read",
 )
 
 _AUTH_LOCK = Lock()

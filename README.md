@@ -9,6 +9,8 @@ engine.
 - Export liked songs.
 - Export playlist metadata and every accessible track in those playlists.
 - Export top tracks and artists for the last 4 weeks, 6 months, or long term.
+- Export available recent plays, saved albums, and followed artists.
+- Export saved podcast shows, episodes, and audiobooks.
 - Write CSV, JSON, or both formats.
 - Use the same behavior through:
   - `spotify-cli`: scriptable command-line interface.
@@ -115,7 +117,9 @@ uv run spotify-cli \
 
 Arguments:
 
-- `--data`: `liked_songs`, `playlists`, `top_tracks`, `top_artists`, or `all`.
+- `--data`: `liked_songs`, `playlists`, `top_tracks`, `top_artists`,
+  `recently_played`, `saved_albums`, `followed_artists`, `saved_shows`,
+  `saved_episodes`, `saved_audiobooks`, or `all`.
 - `--format`: `csv`, `json`, or `both`; defaults to `csv`.
 - `--time-range`: `short_term`, `medium_term`, or `long_term`; defaults to
   `medium_term`.
@@ -179,6 +183,12 @@ format, the run directory can contain:
 | `playlist_tracks` | Flattened playlist membership and track metadata |
 | `top_tracks_<time_range>` | Ranked top tracks |
 | `top_artists_<time_range>` | Ranked top artists |
+| `recently_played` | Recent play events currently available from Spotify |
+| `saved_albums` | Albums saved to the user's library |
+| `followed_artists` | Artists followed by the user |
+| `saved_shows` | Saved podcast shows |
+| `saved_episodes` | Saved podcast episodes |
+| `saved_audiobooks` | Saved audiobooks |
 | `manifest.json` | Run status, options, timestamps, record counts, files, and warnings |
 
 Unavailable playlist items and non-track items are skipped. Under Spotify's current
@@ -201,6 +211,16 @@ match exactly. If an older local setup uses `http://localhost:8080/callback`, up
 the Dashboard and `.env` to `http://127.0.0.1:8080/callback`. Placeholder redirects such
 as Google are intentionally rejected because GUI, TUI, and Web users cannot reliably
 complete Spotipy's manual terminal fallback.
+
+Adding a new data type can require Spotify to ask for additional read-only permissions.
+If an older cached authorization does not contain them, the next export opens the browser
+once so the user can approve `user-read-recently-played` and `user-follow-read`.
+
+Spotify returns only the recent-play window currently available through its API. Repeated
+exports can preserve that data over time, but the exporter cannot reconstruct listening
+events that Spotify no longer returns. Fields Spotify omits under current Development
+Mode, such as some popularity and follower metrics, are exported as `null` instead of the
+misleading value `0`.
 
 ## Development and quality checks
 

@@ -59,11 +59,23 @@ def test_playlist_export_writes_metadata_and_tracks(
 
 
 @patch("spotify_exporter.core.fetch_top_items", return_value=[])
+@patch("spotify_exporter.core.fetch_saved_audiobooks", return_value=[])
+@patch("spotify_exporter.core.fetch_saved_episodes", return_value=[])
+@patch("spotify_exporter.core.fetch_saved_shows", return_value=[])
+@patch("spotify_exporter.core.fetch_followed_artists", return_value=[])
+@patch("spotify_exporter.core.fetch_saved_albums", return_value=[])
+@patch("spotify_exporter.core.fetch_recently_played", return_value=[])
 @patch("spotify_exporter.core.fetch_playlists", side_effect=RuntimeError("Spotify unavailable"))
 @patch("spotify_exporter.core.fetch_liked_songs", return_value=[{"id": "track-1"}])
 def test_all_export_continues_after_a_dataset_failure(
     mock_fetch_liked_songs,
     mock_fetch_playlists,
+    mock_fetch_recently_played,
+    mock_fetch_saved_albums,
+    mock_fetch_followed_artists,
+    mock_fetch_saved_shows,
+    mock_fetch_saved_episodes,
+    mock_fetch_saved_audiobooks,
     mock_fetch_top_items,
     tmp_path,
 ) -> None:
@@ -87,6 +99,12 @@ def test_all_export_continues_after_a_dataset_failure(
     mock_fetch_liked_songs.assert_called_once_with(core.sp)
     mock_fetch_playlists.assert_called_once_with(core.sp)
     assert mock_fetch_top_items.call_count == 2
+    mock_fetch_recently_played.assert_called_once_with(core.sp)
+    mock_fetch_saved_albums.assert_called_once_with(core.sp)
+    mock_fetch_followed_artists.assert_called_once_with(core.sp)
+    mock_fetch_saved_shows.assert_called_once_with(core.sp)
+    mock_fetch_saved_episodes.assert_called_once_with(core.sp)
+    mock_fetch_saved_audiobooks.assert_called_once_with(core.sp)
 
 
 @patch("spotify_exporter.core.fetch_liked_songs", return_value=[])
@@ -112,6 +130,28 @@ def test_empty_dataset_is_reported_without_creating_a_file(mock_fetch, tmp_path)
     assert [path.name for path in tmp_path.iterdir()] == ["manifest.json"]
     manifest = json.loads((tmp_path / "manifest.json").read_text())
     assert manifest["datasets"]["liked_songs"]["records"] == 0
+    assert manifest["schema_version"] == 2
+    mock_fetch.assert_called_once_with(core.sp)
+
+
+@patch(
+    "spotify_exporter.core.fetch_recently_played",
+    return_value=[{"played_at": "2026-07-25T10:00:00Z", "track_id": "track-1"}],
+)
+def test_recently_played_is_available_as_a_standalone_export(mock_fetch, tmp_path) -> None:
+    core = SpotifyExporterCore()
+    core.sp = MagicMock()
+
+    core.execute_export(
+        ExportRequest(
+            data_type="recently_played",
+            format="json",
+            out_dir=str(tmp_path),
+            output_mode="overwrite",
+        )
+    )
+
+    assert json.loads((tmp_path / "recently_played.json").read_text())[0]["track_id"] == "track-1"
     mock_fetch.assert_called_once_with(core.sp)
 
 

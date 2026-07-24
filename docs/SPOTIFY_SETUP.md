@@ -116,6 +116,18 @@ The access token is reused and refreshed from the operating system's per-user ca
 Spotipy writes the token file with user-only permissions. Set `SPOTIPY_CACHE_PATH` only
 if a custom absolute location is required.
 
+The application requests only the read scopes needed by its export features:
+
+- `user-library-read` for saved tracks, albums, shows, episodes, and audiobooks;
+- `playlist-read-private` and `playlist-read-collaborative` for playlists;
+- `user-top-read` for top tracks and artists;
+- `user-read-recently-played` for recent play events;
+- `user-follow-read` for followed artists.
+
+When a release adds a new read scope, Spotify may open the consent page again. This is
+expected; no Client Secret is introduced and the application never requests write or
+playback-control access.
+
 ## Why `127.0.0.1` may have looked invalid
 
 Spotify tightened redirect validation beginning in April 2025. During the transition,

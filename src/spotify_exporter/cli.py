@@ -38,7 +38,19 @@ def main() -> None:
     parser.add_argument(
         "--data",
         type=str,
-        choices=["liked_songs", "playlists", "top_tracks", "top_artists", "all"],
+        choices=[
+            "liked_songs",
+            "playlists",
+            "top_tracks",
+            "top_artists",
+            "recently_played",
+            "saved_albums",
+            "followed_artists",
+            "saved_shows",
+            "saved_episodes",
+            "saved_audiobooks",
+            "all",
+        ],
         help="The type of data you want to export. Required unless --check-setup is used.",
     )
 
