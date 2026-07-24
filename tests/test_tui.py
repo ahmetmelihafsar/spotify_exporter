@@ -1,8 +1,9 @@
 from unittest.mock import patch
 
 import pytest
-from spotify_exporter.tui import SpotifyExporterTUI
 from textual.widgets import Input, Log, Select
+
+from spotify_exporter.tui import SpotifyExporterTUI
 
 
 @pytest.mark.asyncio

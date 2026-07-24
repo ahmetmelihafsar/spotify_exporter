@@ -2,6 +2,7 @@ import sys
 from unittest.mock import patch
 
 import pytest
+
 from spotify_exporter.cli import main as cli_main
 
 

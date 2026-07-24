@@ -1,8 +1,10 @@
 import sys
-from typing import Any
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
+from typing import Annotated, Any
 
 import uvicorn
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.responses import JSONResponse
 from loguru import logger
 from pydantic import BaseModel
@@ -11,12 +13,22 @@ from spotify_exporter.core import (
     DataType,
     ExportFormat,
     ExportRequest,
+    SpotifyAuthenticationError,
     SpotifyExporterCore,
     TimeRange,
 )
 
-app = FastAPI(title="Spotify Exporter API")
-core = SpotifyExporterCore()
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
+    """Configure application-level resources for the server lifetime."""
+    logger.remove()
+    logger.add(sys.stderr, level="INFO")
+    logger.info("Starting up FastAPI application...")
+    yield
+
+
+app = FastAPI(title="Spotify Exporter API", lifespan=lifespan)
 
 
 class ExportRequestPayload(BaseModel):
@@ -26,15 +38,17 @@ class ExportRequestPayload(BaseModel):
     out_dir: str = "exports"
 
 
-@app.on_event("startup")  # pyright: ignore[reportDeprecated]
-def startup_event() -> None:
-    logger.remove()
-    logger.add(sys.stderr, level="INFO")
-    logger.info("Starting up FastAPI application...")
+def get_core() -> SpotifyExporterCore:
+    """Return an isolated exporter core for one API request."""
+    return SpotifyExporterCore()
 
 
 @app.post("/api/export", response_class=JSONResponse)
-def export_data(payload: ExportRequestPayload) -> JSONResponse:
+def export_data(
+    payload: ExportRequestPayload,
+    core: Annotated[SpotifyExporterCore, Depends(get_core)],
+) -> JSONResponse:
+    """Export Spotify data using a request-scoped core instance."""
     req = ExportRequest(
         data_type=payload.data_type,
         format=payload.format,
@@ -44,14 +58,9 @@ def export_data(payload: ExportRequestPayload) -> JSONResponse:
 
     try:
         messages = core.execute_export(req)
-        # Check if auth failed
-        if any("Could not authenticate" in msg for msg in messages):
-            raise HTTPException(status_code=401, detail="Spotify authentication failed.")
-
         return JSONResponse(content={"status": "success", "messages": messages})
-    except HTTPException:
-        # Re-raise HTTP exceptions so they don't get caught by the generic Exception block
-        raise
+    except SpotifyAuthenticationError as exc:
+        raise HTTPException(status_code=401, detail=str(exc)) from exc
     except Exception as e:
         logger.exception("Export failed")
         raise HTTPException(status_code=500, detail=str(e)) from e
@@ -59,7 +68,8 @@ def export_data(payload: ExportRequestPayload) -> JSONResponse:
 
 @app.get("/api/health")
 def health_check() -> dict[str, Any]:
-    return {"status": "ok", "authenticated": core.is_authenticated()}
+    """Report API availability; Spotify authentication is checked per export."""
+    return {"status": "ok"}
 
 
 def main() -> None:

@@ -1,6 +1,8 @@
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
+
+from spotify_exporter.core import SpotifyAuthenticationError
 from spotify_exporter.web import app
 
 client = TestClient(app)
@@ -10,7 +12,6 @@ def test_health_check():
     response = client.get("/api/health")
     assert response.status_code == 200
     assert response.json()["status"] == "ok"
-    assert "authenticated" in response.json()
 
 
 @patch("spotify_exporter.core.SpotifyExporterCore.execute_export")
@@ -37,8 +38,7 @@ def test_export_api_success(mock_execute):
 
 @patch("spotify_exporter.core.SpotifyExporterCore.execute_export")
 def test_export_api_auth_failure(mock_execute):
-    # Mock an auth failure response
-    mock_execute.return_value = ["Error: Could not authenticate with Spotify."]
+    mock_execute.side_effect = SpotifyAuthenticationError("Spotify authentication failed.")
 
     payload = {"data_type": "playlists", "format": "json"}
 

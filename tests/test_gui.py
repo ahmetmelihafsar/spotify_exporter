@@ -1,6 +1,7 @@
 from unittest.mock import patch
 
 import pytest
+
 from spotify_exporter.core import ExportRequest
 from spotify_exporter.gui import ExportWorker, SpotifyExporterGUI
 

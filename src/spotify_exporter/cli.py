@@ -5,6 +5,7 @@ from loguru import logger
 
 from spotify_exporter.core import (
     ExportRequest,
+    SpotifyAuthenticationError,
     SpotifyExporterCore,
 )
 
@@ -66,12 +67,17 @@ def main() -> None:
     core = SpotifyExporterCore()
     logger.info("Starting CLI export process...")
 
-    messages = core.execute_export(req)
+    try:
+        messages = core.execute_export(req)
+    except SpotifyAuthenticationError as exc:
+        logger.error(str(exc))
+        raise SystemExit(1) from exc
+    except Exception as exc:
+        logger.exception("Export failed")
+        raise SystemExit(1) from exc
+
     for msg in messages:
-        if "Error" in msg:
-            logger.error(msg)
-        else:
-            logger.info(msg)
+        logger.info(msg)
 
 
 if __name__ == "__main__":
