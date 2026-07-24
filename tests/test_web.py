@@ -2,6 +2,7 @@ from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
+from spotify_exporter.auth import SpotifySetup, SpotifySetupError
 from spotify_exporter.core import SpotifyAuthenticationError
 from spotify_exporter.web import app
 
@@ -60,3 +61,32 @@ def test_export_api_internal_failure(mock_execute):
 
     assert response.status_code == 500
     assert response.json()["detail"] == "Spotify export failed."
+
+
+@patch("spotify_exporter.web.inspect_spotify_setup")
+def test_setup_api_reports_ready_without_exposing_client_id(mock_inspect, tmp_path):
+    mock_inspect.return_value = SpotifySetup(
+        client_id="private-client-id",
+        redirect_uri="http://127.0.0.1:8080/callback",
+        callback_port=8080,
+        cache_path=tmp_path / "token.json",
+    )
+
+    response = client.get("/api/setup")
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "ready"
+    assert response.json()["authentication_flow"] == "authorization_code_with_pkce"
+    assert "client_id" not in response.json()
+    assert len(response.json()["steps"]) >= 5
+
+
+@patch("spotify_exporter.web.inspect_spotify_setup")
+def test_setup_api_reports_actionable_configuration_error(mock_inspect):
+    mock_inspect.side_effect = SpotifySetupError("Use the loopback callback")
+
+    response = client.get("/api/setup")
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "needs_configuration"
+    assert response.json()["message"] == "Use the loopback callback"

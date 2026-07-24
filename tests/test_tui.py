@@ -1,8 +1,9 @@
 from unittest.mock import patch
 
 import pytest
-from textual.widgets import Input, Log, Select
+from textual.widgets import Collapsible, Input, Log, Select, Static
 
+from spotify_exporter.auth import SpotifySetupError
 from spotify_exporter.tui import SpotifyExporterTUI
 
 
@@ -15,11 +16,13 @@ async def test_tui_layout():
         format_sel = app.query_one("#select_format", Select)
         time_range_sel = app.query_one("#select_time_range", Select)
         out_input = app.query_one("#input_out_dir", Input)
+        setup_guide = app.query_one("#setup-guide", Static)
 
         assert data_sel is not None
         assert format_sel.value == "csv"
         assert time_range_sel.value == "medium_term"
         assert out_input.value == "exports"
+        assert "Spotify Premium" in str(setup_guide.render())
 
 
 @pytest.mark.asyncio
@@ -52,3 +55,20 @@ async def test_tui_export_flow(mock_execute):
         assert called_req.data_type == "liked_songs"
         assert called_req.format == "csv"
         assert called_req.time_range == "short_term"
+
+
+@pytest.mark.asyncio
+@patch("spotify_exporter.tui.inspect_spotify_setup")
+async def test_tui_setup_check_reports_failure(mock_inspect):
+    mock_inspect.side_effect = SpotifySetupError("invalid callback")
+
+    app = SpotifyExporterTUI()
+    async with app.run_test() as pilot:
+        setup_section = app.query_one("#setup-section", Collapsible)
+        setup_section.collapsed = False
+        await pilot.pause()
+        await pilot.click("#btn_check_setup")
+        await pilot.pause()
+
+        log_widget = app.query_one("#log-view", Log)
+        assert "invalid callback" in "".join(log_widget.lines)

@@ -16,6 +16,7 @@ from spotipy.cache_handler import CacheFileHandler
 from spotipy.oauth2 import SpotifyPKCE
 
 DEFAULT_REDIRECT_URI = "http://127.0.0.1:8080/callback"
+SPOTIFY_DASHBOARD_URL = "https://developer.spotify.com/dashboard/"
 SPOTIFY_SCOPES = (
     "user-library-read",
     "playlist-read-private",
@@ -38,6 +39,25 @@ class SpotifySetup:
     redirect_uri: str
     callback_port: int
     cache_path: Path
+
+
+def get_spotify_setup_steps() -> tuple[str, ...]:
+    """Return the canonical setup instructions shown by every interface."""
+    return (
+        f"Open {SPOTIFY_DASHBOARD_URL} with your Spotify Premium account.",
+        "Create an app, select Web API, and accept the Developer Terms.",
+        f"In Redirect URIs, enter {DEFAULT_REDIRECT_URI}; click Add, then Save.",
+        "Copy the Client ID into .env as SPOTIPY_CLIENT_ID; no Client Secret is needed.",
+        "Run spotify-cli --check-setup, then start an export and approve browser access.",
+    )
+
+
+def format_spotify_setup_guide() -> str:
+    """Return numbered setup instructions suitable for GUI and TUI text."""
+    return "\n".join(
+        f"{step_number}. {step}"
+        for step_number, step in enumerate(get_spotify_setup_steps(), start=1)
+    )
 
 
 def load_spotify_setup() -> SpotifySetup:

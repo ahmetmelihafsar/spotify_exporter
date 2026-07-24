@@ -71,6 +71,15 @@ engine.
    uv run spotify-cli --check-setup
    ```
 
+Every interface also exposes the same guidance where it is needed:
+
+- `spotify-cli --setup-guide` prints the complete setup steps.
+- GUI shows the steps plus **Open Spotify Dashboard** and **Check Setup** actions.
+- TUI provides the same actions inside its **Spotify Setup** section.
+- Web API exposes non-secret setup status and instructions at `GET /api/setup`.
+- Invalid configuration errors repeat the relevant steps instead of only pointing back
+  to this README.
+
 For exact Dashboard steps, Development Mode limits, callback behavior, and fixes for
 Spotify's “HTTPS required”, “insecure redirect”, and “invalid redirect URI” messages,
 read [Spotify setup and authentication](docs/SPOTIFY_SETUP.md).

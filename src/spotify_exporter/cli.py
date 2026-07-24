@@ -4,7 +4,11 @@ from typing import cast
 
 from loguru import logger
 
-from spotify_exporter.auth import SpotifySetupError, inspect_spotify_setup
+from spotify_exporter.auth import (
+    SpotifySetupError,
+    get_spotify_setup_steps,
+    inspect_spotify_setup,
+)
 from spotify_exporter.core import (
     DataType,
     ExportFormat,
@@ -65,13 +69,24 @@ def main() -> None:
         help="Validate Spotify OAuth settings and callback port without exporting data.",
     )
 
+    parser.add_argument(
+        "--setup-guide",
+        action="store_true",
+        help="Show the complete Spotify Developer setup steps without exporting data.",
+    )
+
     args = parser.parse_args()
+
+    if args.setup_guide:
+        _log_setup_guide()
+        return
 
     if args.check_setup:
         try:
             setup = inspect_spotify_setup()
         except SpotifySetupError as exc:
             logger.error(str(exc))
+            _log_setup_guide()
             raise SystemExit(1) from exc
 
         logger.success("Spotify setup is valid.")
@@ -81,7 +96,7 @@ def main() -> None:
         return
 
     if args.data is None:
-        parser.error("--data is required unless --check-setup is used.")
+        parser.error("--data is required unless --check-setup or --setup-guide is used.")
 
     req = ExportRequest(
         data_type=cast(DataType, args.data),
@@ -104,6 +119,13 @@ def main() -> None:
 
     for msg in messages:
         logger.info(msg)
+
+
+def _log_setup_guide() -> None:
+    """Write the canonical Spotify setup steps to the CLI logger."""
+    logger.info("Spotify setup guide:")
+    for step_number, step in enumerate(get_spotify_setup_steps(), start=1):
+        logger.info(f"{step_number}. {step}")
 
 
 if __name__ == "__main__":

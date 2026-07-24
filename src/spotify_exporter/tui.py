@@ -1,9 +1,17 @@
+import webbrowser
+
 from textual import work
 from textual.app import App, ComposeResult
 from textual.containers import Container, Vertical
-from textual.widgets import Button, Footer, Header, Input, Log, Select, Static
+from textual.widgets import Button, Collapsible, Footer, Header, Input, Log, Select, Static
 from textual.worker import get_current_worker
 
+from spotify_exporter.auth import (
+    SPOTIFY_DASHBOARD_URL,
+    SpotifySetupError,
+    format_spotify_setup_guide,
+    inspect_spotify_setup,
+)
 from spotify_exporter.core import ExportRequest, SpotifyExporterCore
 
 
@@ -40,11 +48,14 @@ class SpotifyExporterTUI(App[None]):
     def compose(self) -> ComposeResult:
         yield Header()
         with Container(id="main-container"):
-            yield Static(
-                "First run: configure a Spotify Developer Web API app, add "
-                "http://127.0.0.1:8080/callback, and set SPOTIPY_CLIENT_ID.",
-                classes="row",
-            )
+            with Collapsible(title="Spotify Setup", collapsed=True, id="setup-section"):
+                yield Static(
+                    format_spotify_setup_guide(),
+                    id="setup-guide",
+                    classes="row",
+                )
+                yield Button("Open Spotify Dashboard", id="btn_dashboard")
+                yield Button("Check Spotify Setup", id="btn_check_setup")
             yield Static("Select Data Type:")
             yield Select(
                 [
@@ -109,6 +120,24 @@ class SpotifyExporterTUI(App[None]):
         log_widget.write_line(message)
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
+        if event.button.id == "btn_dashboard":
+            webbrowser.open(SPOTIFY_DASHBOARD_URL)
+            self.log_message("Opened Spotify Developer Dashboard in the default browser.")
+            return
+
+        if event.button.id == "btn_check_setup":
+            try:
+                setup = inspect_spotify_setup()
+            except SpotifySetupError as exc:
+                self.log_message(f"Setup needs attention: {exc}")
+                self.log_message(format_spotify_setup_guide())
+                return
+
+            self.log_message("Spotify setup is ready.")
+            self.log_message(f"Automatic callback: {setup.redirect_uri}")
+            self.log_message(f"Token cache: {setup.cache_path}")
+            return
+
         if event.button.id == "btn_export":
             data_sel = self.query_one("#select_data", Select)
             format_sel = self.query_one("#select_format", Select)

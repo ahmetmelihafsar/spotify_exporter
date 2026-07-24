@@ -75,3 +75,17 @@ def test_cli_setup_check_returns_nonzero_for_invalid_config(mock_inspect):
         cli_main()
 
     assert exc_info.value.code == 1
+
+
+@patch("spotify_exporter.cli.get_spotify_setup_steps")
+def test_cli_setup_guide_does_not_require_export_arguments(mock_steps):
+    mock_steps.return_value = ("Create an app.", "Configure the callback.")
+
+    with (
+        patch.object(sys, "argv", ["spotify-cli", "--setup-guide"]),
+        patch("spotify_exporter.cli.SpotifyExporterCore.execute_export") as mock_export,
+    ):
+        cli_main()
+
+    mock_steps.assert_called_once_with()
+    mock_export.assert_not_called()

@@ -9,6 +9,12 @@ from fastapi.responses import JSONResponse
 from loguru import logger
 from pydantic import BaseModel
 
+from spotify_exporter.auth import (
+    SPOTIFY_DASHBOARD_URL,
+    SpotifySetupError,
+    get_spotify_setup_steps,
+    inspect_spotify_setup,
+)
 from spotify_exporter.core import (
     DataType,
     ExportFormat,
@@ -78,6 +84,32 @@ def export_data(
 def health_check() -> dict[str, Any]:
     """Report API availability; Spotify authentication is checked per export."""
     return {"status": "ok"}
+
+
+@app.get("/api/setup")
+def setup_check() -> dict[str, Any]:
+    """Return non-secret Spotify setup status and canonical instructions."""
+    response: dict[str, Any] = {
+        "dashboard_url": SPOTIFY_DASHBOARD_URL,
+        "steps": list(get_spotify_setup_steps()),
+    }
+
+    try:
+        setup = inspect_spotify_setup()
+    except SpotifySetupError as exc:
+        return {
+            **response,
+            "status": "needs_configuration",
+            "message": str(exc),
+        }
+
+    return {
+        **response,
+        "status": "ready",
+        "authentication_flow": "authorization_code_with_pkce",
+        "redirect_uri": setup.redirect_uri,
+        "token_cache": str(setup.cache_path),
+    }
 
 
 def main() -> None:

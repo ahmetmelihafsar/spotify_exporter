@@ -71,6 +71,10 @@ Then run:
 uv run spotify-cli --check-setup
 ```
 
+If setup has not been completed yet, run `uv run spotify-cli --setup-guide`, use the
+GUI's setup actions, expand **Spotify Setup** in the TUI, or call `GET /api/setup` in the
+Web interface. These surfaces all use the same canonical instructions.
+
 The check confirms that:
 
 - a Client ID is configured;

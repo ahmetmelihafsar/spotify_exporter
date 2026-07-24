@@ -7,10 +7,20 @@ import pytest
 from spotify_exporter.auth import (
     DEFAULT_REDIRECT_URI,
     SpotifySetupError,
+    format_spotify_setup_guide,
     get_spotify_client,
+    get_spotify_setup_steps,
     inspect_spotify_setup,
     load_spotify_setup,
 )
+
+
+def test_setup_guide_contains_required_dashboard_actions() -> None:
+    steps = get_spotify_setup_steps()
+
+    assert any("Web API" in step for step in steps)
+    assert any(DEFAULT_REDIRECT_URI in step and "Add" in step and "Save" in step for step in steps)
+    assert "Client Secret" in format_spotify_setup_guide()
 
 
 @patch("spotify_exporter.auth.load_dotenv")
