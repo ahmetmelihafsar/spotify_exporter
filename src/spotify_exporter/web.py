@@ -61,9 +61,9 @@ def export_data(
         return JSONResponse(content={"status": "success", "messages": messages})
     except SpotifyAuthenticationError as exc:
         raise HTTPException(status_code=401, detail=str(exc)) from exc
-    except Exception as e:
+    except Exception as exc:
         logger.exception("Export failed")
-        raise HTTPException(status_code=500, detail=str(e)) from e
+        raise HTTPException(status_code=500, detail="Spotify export failed.") from exc
 
 
 @app.get("/api/health")

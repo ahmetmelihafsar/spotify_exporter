@@ -59,4 +59,4 @@ def test_export_api_internal_failure(mock_execute):
     )
 
     assert response.status_code == 500
-    assert response.json()["detail"] == "Spotify API unavailable"
+    assert response.json()["detail"] == "Spotify export failed."
