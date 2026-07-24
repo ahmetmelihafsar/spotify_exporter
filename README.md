@@ -32,11 +32,20 @@ engine.
 
 ## Setup
 
-1. Install the project and its locked development tools:
+1. Install the project, every interface, and its locked development tools:
 
    ```bash
-   uv sync --locked
+   uv sync --locked --all-extras
    ```
+
+   For a smaller runtime installation, select only what will be used:
+
+   | Interface | Installation |
+   | --- | --- |
+   | Core and CLI | `uv sync --locked --no-dev` |
+   | Terminal UI | `uv sync --locked --no-dev --extra tui` |
+   | Native GUI | `uv sync --locked --no-dev --extra gui` |
+   | Web API | `uv sync --locked --no-dev --extra web` |
 
 2. Sign in to the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard/)
    with your normal Spotify account. There is no separate “Spotify API account.” Accept
@@ -117,7 +126,7 @@ Arguments:
 ### Terminal UI
 
 ```bash
-uv run spotify-tui
+uv run --extra tui spotify-tui
 ```
 
 The TUI supports the same data, format, time-range, output-directory, and output-safety
@@ -127,7 +136,7 @@ without publishing a half-written data file.
 ### Native GUI
 
 ```bash
-uv run spotify-gui
+uv run --extra gui spotify-gui
 ```
 
 Exports run on a background Qt thread so the window remains responsive. The progress log
@@ -136,7 +145,7 @@ updates while playlist data is fetched, and **Cancel** stops at the next safe ch
 ### Web API
 
 ```bash
-uv run spotify-web
+uv run --extra web spotify-web
 ```
 
 The server listens only on `127.0.0.1:8000`. Interactive API documentation is available
@@ -195,8 +204,9 @@ complete Spotipy's manual terminal fallback.
 
 ## Development and quality checks
 
-Development dependencies live in the `dev` dependency group and are installed by the
-normal `uv sync` command.
+Development tools live in the `dev` dependency group. Use `uv sync --locked --all-extras`
+for the complete test environment; optional runtime dependencies remain separated for
+lean CLI installations.
 
 ```bash
 uv run pytest -q

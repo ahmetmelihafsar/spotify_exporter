@@ -4,7 +4,7 @@ from fastapi.testclient import TestClient
 
 from spotify_exporter.auth import SpotifySetup, SpotifySetupError
 from spotify_exporter.core import SpotifyAuthenticationError
-from spotify_exporter.web import app
+from spotify_exporter.web import app, main
 
 client = TestClient(app)
 
@@ -90,3 +90,15 @@ def test_setup_api_reports_actionable_configuration_error(mock_inspect):
     assert response.status_code == 200
     assert response.json()["status"] == "needs_configuration"
     assert response.json()["message"] == "Use the loopback callback"
+
+
+@patch("spotify_exporter.web.uvicorn.run")
+def test_web_entrypoint_disables_development_reloader(mock_run):
+    main()
+
+    mock_run.assert_called_once_with(
+        "spotify_exporter.web:app",
+        host="127.0.0.1",
+        port=8000,
+        reload=False,
+    )

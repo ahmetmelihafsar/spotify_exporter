@@ -116,8 +116,8 @@ def setup_check() -> dict[str, Any]:
 
 
 def main() -> None:
-    """Run the web server."""
-    uvicorn.run("spotify_exporter.web:app", host="127.0.0.1", port=8000, reload=True)
+    """Run the local web server without a development file watcher."""
+    uvicorn.run("spotify_exporter.web:app", host="127.0.0.1", port=8000, reload=False)
 
 
 if __name__ == "__main__":

@@ -27,6 +27,8 @@ programs without duplicating business logic between interfaces.
 - Isolated playlist access failures so one unavailable playlist cannot stop a run.
 - Structured progress events and cooperative cancellation shared by GUI and TUI.
 - Single-pass playlist track streaming into atomic CSV and JSON writers.
+- Optional `tui`, `gui`, and `web` dependency sets with friendly missing-extra errors.
+- A production-style local Web entry point without an always-on source reloader.
 - Structured authentication failures and interface-appropriate error handling.
 - Reproducible runtime and development dependencies in `pyproject.toml` and `uv.lock`.
 - Automated tests for authentication, core orchestration, pagination, exporters, and all

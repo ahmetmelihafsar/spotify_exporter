@@ -1,6 +1,6 @@
 [project]
 name = "spotify-exporter"
-version = "0.1.0"
+version = "0.2.0"
 description = "A multi-interface tool (CLI, TUI, Web, GUI) to export Spotify data"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -9,6 +9,20 @@ dependencies = [
     "spotipy>=2.23.0",
     "loguru>=0.7.2",
     "platformdirs>=4.0.0",
+]
+
+[project.optional-dependencies]
+tui = [
+    "textual>=0.70.0",
+]
+gui = [
+    "pyside6>=6.7.0",
+]
+web = [
+    "fastapi>=0.111.0",
+    "uvicorn>=0.30.0",
+]
+all = [
     "fastapi>=0.111.0",
     "uvicorn>=0.30.0",
     "textual>=0.70.0",
@@ -29,9 +43,9 @@ dev = [
 
 [project.scripts]
 spotify-cli = "spotify_exporter.cli:main"
-spotify-tui = "spotify_exporter.tui:main"
-spotify-web = "spotify_exporter.web:main"
-spotify-gui = "spotify_exporter.gui:main"
+spotify-tui = "spotify_exporter.entrypoints:run_tui"
+spotify-web = "spotify_exporter.entrypoints:run_web"
+spotify-gui = "spotify_exporter.entrypoints:run_gui"
 
 [build-system]
 requires = ["hatchling"]
