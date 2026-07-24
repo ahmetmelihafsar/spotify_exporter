@@ -1,4 +1,5 @@
 import sys
+from pathlib import Path
 
 from loguru import logger
 from PySide6.QtCore import QThread, QUrl, Signal
@@ -11,19 +12,23 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QMainWindow,
+    QMessageBox,
     QPushButton,
     QTextEdit,
     QVBoxLayout,
     QWidget,
 )
 
+from spotify_exporter.archive import default_archive_path, delete_archive
 from spotify_exporter.auth import (
     SPOTIFY_DASHBOARD_URL,
     SpotifySetupError,
+    clear_token_cache,
     format_spotify_setup_guide,
     inspect_spotify_setup,
 )
 from spotify_exporter.core import ExportRequest, SpotifyExporterCore
+from spotify_exporter.local_files import open_local_directory
 from spotify_exporter.progress import CancellationToken, ExportCancelled, ExportProgress
 
 
@@ -93,6 +98,9 @@ class SpotifyExporterGUI(QMainWindow):
         self.check_setup_btn = QPushButton("Check Setup")
         self.check_setup_btn.clicked.connect(self.check_setup)
         setup_actions.addWidget(self.check_setup_btn)
+        self.clear_login_btn = QPushButton("Clear Spotify Login")
+        self.clear_login_btn.clicked.connect(self.clear_login)
+        setup_actions.addWidget(self.clear_login_btn)
         main_layout.addLayout(setup_actions)
 
         # Form Layout for inputs
@@ -148,6 +156,12 @@ class SpotifyExporterGUI(QMainWindow):
         self.cancel_btn.setEnabled(False)
         self.cancel_btn.clicked.connect(self.cancel_export)
         btn_layout.addWidget(self.cancel_btn)
+        self.open_output_btn = QPushButton("Open Output Folder")
+        self.open_output_btn.clicked.connect(self.open_output_directory)
+        btn_layout.addWidget(self.open_output_btn)
+        self.delete_archive_btn = QPushButton("Delete Archive")
+        self.delete_archive_btn.clicked.connect(self.delete_local_archive)
+        btn_layout.addWidget(self.delete_archive_btn)
         main_layout.addLayout(btn_layout)
 
         # Log Output
@@ -207,6 +221,57 @@ class SpotifyExporterGUI(QMainWindow):
 
     def append_log(self, message: str) -> None:
         self.log_output.append(message)
+
+    def clear_login(self) -> None:
+        """Confirm and remove the local OAuth token cache."""
+        if self.worker is not None:
+            self.append_log("Wait for the active export to finish before clearing login.")
+            return
+        answer = QMessageBox.question(
+            self,
+            "Clear Spotify Login",
+            "Remove the cached Spotify login? The next export will ask you to sign in again.",
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        removed_path = clear_token_cache()
+        if removed_path is None:
+            self.append_log("No cached Spotify login exists.")
+        else:
+            self.append_log(f"Removed cached Spotify login: {removed_path}")
+
+    def delete_local_archive(self) -> None:
+        """Confirm and delete only a validated exporter archive."""
+        if self.worker is not None:
+            self.append_log("Wait for the active export to finish before deleting its archive.")
+            return
+        archive_text = self.archive_path_input.text().strip()
+        archive_path = Path(archive_text) if archive_text else default_archive_path()
+        answer = QMessageBox.question(
+            self,
+            "Delete SQLite Archive",
+            f"Permanently delete the validated local archive?\n{archive_path}",
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            removed = delete_archive(archive_path)
+        except ValueError as exc:
+            self.append_log(str(exc))
+            return
+        if removed:
+            self.append_log(f"Deleted archive files: {', '.join(map(str, removed))}")
+        else:
+            self.append_log(f"No archive exists at {archive_path}.")
+
+    def open_output_directory(self) -> None:
+        """Open the configured output directory in the system file browser."""
+        try:
+            directory = open_local_directory(Path(self.out_dir_input.text()))
+        except FileNotFoundError as exc:
+            self.append_log(str(exc))
+            return
+        self.append_log(f"Opened output directory: {directory}")
 
     def on_export_finished(self) -> None:
         self.export_btn.setEnabled(True)

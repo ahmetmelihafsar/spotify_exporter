@@ -7,6 +7,7 @@ from loguru import logger
 from spotify_exporter.archive import default_archive_path
 from spotify_exporter.auth import (
     SpotifySetupError,
+    clear_token_cache,
     get_spotify_setup_steps,
     inspect_spotify_setup,
 )
@@ -113,10 +114,24 @@ def main() -> None:
         help="Show the complete Spotify Developer setup steps without exporting data.",
     )
 
+    parser.add_argument(
+        "--logout",
+        action="store_true",
+        help="Delete Spotify Exporter's local OAuth token cache, then exit.",
+    )
+
     args = parser.parse_args()
 
     if args.setup_guide:
         _log_setup_guide()
+        return
+
+    if args.logout:
+        removed_path = clear_token_cache()
+        if removed_path is None:
+            logger.info("No cached Spotify login exists.")
+        else:
+            logger.success(f"Removed cached Spotify login: {removed_path}")
         return
 
     if args.check_setup:

@@ -131,6 +131,8 @@ Arguments:
 - `--archive [PATH]`: additionally keep a deduplicated SQLite history. Omitting `PATH`
   uses the operating system's private application-data directory. Omitting the option
   disables persistent history.
+- `--logout`: remove only Spotify Exporter's cached OAuth token and exit. The next
+  export opens Spotify consent again.
 
 ### Terminal UI
 
@@ -290,6 +292,35 @@ movements.
 Open `insights.html` directly in a browser. It has no external scripts, fonts, analytics,
 or network requests. Listening hours are estimates based on track durations because
 Spotify's recent-play response does not expose the exact amount of each track heard.
+
+### Inspect and manage the local archive
+
+The dedicated local command never contacts Spotify:
+
+```bash
+# Print summary JSON.
+uv run spotify-archive summary
+
+# Search all archived metadata, or restrict it with --dataset.
+uv run spotify-archive search "Büyük Ev Ablukada" --limit 25
+uv run spotify-archive search "Road Trip" --dataset playlists
+
+# Open an export run in the system file browser.
+uv run spotify-archive open exports/spotify-export-20260725T021057.123456Z
+```
+
+Each command accepts `--archive /absolute/path/archive.sqlite3`; otherwise it uses the
+private operating-system application-data path. Permanent deletion requires both the
+explicit `delete` command and `--yes`:
+
+```bash
+uv run spotify-archive delete --archive /absolute/path/archive.sqlite3 --yes
+```
+
+Deletion first opens the target read-only and verifies Spotify Exporter's schema marker.
+It refuses arbitrary files and removes only the exact database plus its `-wal` and `-shm`
+sidecars. GUI uses a confirmation dialog; TUI requires pressing its delete action twice.
+Token or archive deletion is blocked while an export is active.
 
 ## Development and quality checks
 

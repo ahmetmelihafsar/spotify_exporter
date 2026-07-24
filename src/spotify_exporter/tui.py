@@ -1,4 +1,5 @@
 import webbrowser
+from pathlib import Path
 
 from textual import work
 from textual.app import App, ComposeResult
@@ -6,13 +7,16 @@ from textual.containers import Vertical, VerticalScroll
 from textual.widgets import Button, Collapsible, Footer, Header, Input, Log, Select, Static
 from textual.worker import get_current_worker
 
+from spotify_exporter.archive import default_archive_path, delete_archive
 from spotify_exporter.auth import (
     SPOTIFY_DASHBOARD_URL,
     SpotifySetupError,
+    clear_token_cache,
     format_spotify_setup_guide,
     inspect_spotify_setup,
 )
 from spotify_exporter.core import ExportRequest, SpotifyExporterCore
+from spotify_exporter.local_files import open_local_directory
 from spotify_exporter.progress import (
     CancellationToken,
     ExportCancelled,
@@ -53,6 +57,7 @@ class SpotifyExporterTUI(App[None]):
     def __init__(self) -> None:
         super().__init__()
         self.cancellation_token: CancellationToken | None = None
+        self.pending_archive_delete: Path | None = None
 
     def compose(self) -> ComposeResult:
         yield Header()
@@ -65,6 +70,7 @@ class SpotifyExporterTUI(App[None]):
                 )
                 yield Button("Open Spotify Dashboard", id="btn_dashboard")
                 yield Button("Check Spotify Setup", id="btn_check_setup")
+                yield Button("Clear Spotify Login", id="btn_clear_login")
             yield Static("Select Data Type:")
             yield Select(
                 [
@@ -125,6 +131,8 @@ class SpotifyExporterTUI(App[None]):
                 placeholder="Leave empty to disable persistent history",
                 id="input_archive_path",
             )
+            yield Button("Open Output Folder", id="btn_open_output")
+            yield Button("Delete SQLite Archive", id="btn_delete_archive")
 
             with Vertical(classes="row"):
                 yield Button("Export Data", id="btn_export", variant="primary")
@@ -191,6 +199,54 @@ class SpotifyExporterTUI(App[None]):
             self.log_message("Spotify setup is ready.")
             self.log_message(f"Automatic callback: {setup.redirect_uri}")
             self.log_message(f"Token cache: {setup.cache_path}")
+            return
+
+        if event.button.id == "btn_clear_login":
+            if self.cancellation_token is not None:
+                self.log_message("Wait for the active export to finish before clearing login.")
+                return
+            removed_path = clear_token_cache()
+            if removed_path is None:
+                self.log_message("No cached Spotify login exists.")
+            else:
+                self.log_message(f"Removed cached Spotify login: {removed_path}")
+            return
+
+        if event.button.id == "btn_open_output":
+            output_path = Path(self.query_one("#input_out_dir", Input).value)
+            try:
+                directory = open_local_directory(output_path)
+            except FileNotFoundError as exc:
+                self.log_message(str(exc))
+                return
+            self.log_message(f"Opened output directory: {directory}")
+            return
+
+        if event.button.id == "btn_delete_archive":
+            if self.cancellation_token is not None:
+                self.log_message(
+                    "Wait for the active export to finish before deleting its archive."
+                )
+                return
+            archive_text = self.query_one("#input_archive_path", Input).value.strip()
+            archive_path = Path(archive_text) if archive_text else default_archive_path()
+            if self.pending_archive_delete != archive_path:
+                self.pending_archive_delete = archive_path
+                self.log_message(
+                    f"Press Delete SQLite Archive again to confirm permanent deletion: "
+                    f"{archive_path}"
+                )
+                return
+            self.pending_archive_delete = None
+            try:
+                removed = delete_archive(archive_path)
+            except ValueError as exc:
+                self.log_message(str(exc))
+                return
+            if removed:
+                self.log_message(f"Deleted archive files: {', '.join(map(str, removed))}")
+            else:
+                self.log_message(f"No archive exists at {archive_path}.")
             return
 
         if event.button.id == "btn_cancel":

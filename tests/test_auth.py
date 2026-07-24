@@ -7,6 +7,7 @@ import pytest
 from spotify_exporter.auth import (
     DEFAULT_REDIRECT_URI,
     SpotifySetupError,
+    clear_token_cache,
     format_spotify_setup_guide,
     get_spotify_client,
     get_spotify_setup_steps,
@@ -116,3 +117,20 @@ def test_setup_inspection_detects_an_occupied_callback_port(monkeypatch, tmp_pat
             pytest.raises(SpotifySetupError, match="unavailable"),
         ):
             inspect_spotify_setup()
+
+
+def test_clear_token_cache_removes_only_the_configured_file(monkeypatch, tmp_path) -> None:
+    cache_path = tmp_path / "spotify-token.json"
+    unrelated_path = tmp_path / "keep.txt"
+    cache_path.write_text("secret-token", encoding="utf-8")
+    unrelated_path.write_text("keep", encoding="utf-8")
+    monkeypatch.setenv("SPOTIPY_CACHE_PATH", str(cache_path))
+
+    with patch("spotify_exporter.auth.load_dotenv"):
+        removed = clear_token_cache()
+        absent = clear_token_cache()
+
+    assert removed == cache_path
+    assert absent is None
+    assert not cache_path.exists()
+    assert unrelated_path.read_text() == "keep"

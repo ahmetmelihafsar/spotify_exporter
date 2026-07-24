@@ -249,3 +249,51 @@ def _iso_to_milliseconds(value: object) -> int | None:
     except ValueError:
         return None
     return int(parsed.timestamp() * 1000)
+
+
+def delete_archive(path: Path) -> list[Path]:
+    """Delete an exact, validated Spotify Exporter archive and its sidecars.
+
+    Args:
+        path: Explicit archive database path.
+
+    Returns:
+        Files that were removed. An absent target returns an empty list.
+
+    Raises:
+        ValueError: If the file is not a recognized Spotify Exporter archive.
+    """
+    archive_path = path.expanduser()
+    if not archive_path.exists():
+        return []
+    if not archive_path.is_file():
+        raise ValueError(f"Archive target is not a file: {archive_path}")
+
+    uri = f"{archive_path.resolve().as_uri()}?mode=ro"
+    try:
+        with sqlite3.connect(uri, uri=True) as connection:
+            row = connection.execute(
+                """
+                SELECT value
+                FROM archive_metadata
+                WHERE key = 'schema_version'
+                """
+            ).fetchone()
+    except sqlite3.DatabaseError as exc:
+        raise ValueError(f"Refusing to delete an unrecognized SQLite file: {archive_path}") from exc
+    if row is None:
+        raise ValueError(
+            f"Refusing to delete a database without Spotify Exporter metadata: {archive_path}"
+        )
+
+    candidates = [
+        archive_path,
+        Path(f"{archive_path}-wal"),
+        Path(f"{archive_path}-shm"),
+    ]
+    removed: list[Path] = []
+    for candidate in candidates:
+        if candidate.is_file():
+            candidate.unlink()
+            removed.append(candidate)
+    return removed

@@ -116,6 +116,11 @@ The access token is reused and refreshed from the operating system's per-user ca
 Spotipy writes the token file with user-only permissions. Set `SPOTIPY_CACHE_PATH` only
 if a custom absolute location is required.
 
+To sign out of this application without affecting Spotify itself, run
+`uv run spotify-cli --logout` or use **Clear Spotify Login** in GUI/TUI. This deletes only
+the configured local token-cache file. It does not delete exports, the SQLite archive,
+the Spotify Developer app, or any data in the Spotify account.
+
 The application requests only the read scopes needed by its export features:
 
 - `user-library-read` for saved tracks, albums, shows, episodes, and audiobooks;

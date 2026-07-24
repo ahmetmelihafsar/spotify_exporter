@@ -101,3 +101,17 @@ def test_cli_setup_guide_does_not_require_export_arguments(mock_steps):
 
     mock_steps.assert_called_once_with()
     mock_export.assert_not_called()
+
+
+@patch("spotify_exporter.cli.clear_token_cache")
+def test_cli_logout_does_not_require_export_arguments(mock_clear):
+    mock_clear.return_value = None
+
+    with (
+        patch.object(sys, "argv", ["spotify-cli", "--logout"]),
+        patch("spotify_exporter.cli.SpotifyExporterCore.execute_export") as mock_export,
+    ):
+        cli_main()
+
+    mock_clear.assert_called_once_with()
+    mock_export.assert_not_called()

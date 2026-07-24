@@ -84,12 +84,7 @@ def load_spotify_setup() -> SpotifySetup:
         )
 
     callback_port = _validate_loopback_redirect(redirect_uri)
-    configured_cache_path = os.getenv("SPOTIPY_CACHE_PATH", "").strip()
-    cache_path = (
-        Path(configured_cache_path).expanduser()
-        if configured_cache_path
-        else user_cache_path("spotify-exporter") / "spotify-token.json"
-    )
+    cache_path = _configured_cache_path()
     _prepare_cache_directory(cache_path)
 
     return SpotifySetup(
@@ -163,6 +158,20 @@ def get_spotify_client() -> spotipy.Spotify:
     return client
 
 
+def clear_token_cache() -> Path | None:
+    """Remove only Spotify Exporter's configured OAuth token cache.
+
+    Returns:
+        The removed cache path, or ``None`` when no cached login existed.
+    """
+    load_dotenv()
+    cache_path = _configured_cache_path()
+    if not cache_path.is_file():
+        return None
+    cache_path.unlink()
+    return cache_path
+
+
 def _validate_loopback_redirect(redirect_uri: str) -> int:
     """Return the port from a redirect URI supported by Spotipy auto-capture."""
     try:
@@ -192,6 +201,16 @@ def _prepare_cache_directory(cache_path: Path) -> None:
     """Create the private parent directory used for the OAuth token cache."""
     cache_directory = cache_path.parent
     cache_directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+
+
+def _configured_cache_path() -> Path:
+    """Resolve the token path without requiring a configured Client ID."""
+    configured_cache_path = os.getenv("SPOTIPY_CACHE_PATH", "").strip()
+    return (
+        Path(configured_cache_path).expanduser()
+        if configured_cache_path
+        else user_cache_path("spotify-exporter") / "spotify-token.json"
+    )
 
 
 if __name__ == "__main__":

@@ -15,6 +15,8 @@
   handling for account-level `QUOTA_EXCEEDED` responses.
 - Added manifest-backed `resume` mode that verifies prior outputs and skips only
   completely written, request-compatible datasets.
+- Added local archive summary/search/open commands, guarded archive deletion, token-cache
+  logout controls, and GUI/TUI output-folder and privacy actions.
 
 ## 0.2.0 - 2026-07-25
 

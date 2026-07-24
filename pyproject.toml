@@ -46,6 +46,7 @@ spotify-cli = "spotify_exporter.cli:main"
 spotify-tui = "spotify_exporter.entrypoints:run_tui"
 spotify-web = "spotify_exporter.entrypoints:run_web"
 spotify-gui = "spotify_exporter.entrypoints:run_gui"
+spotify-archive = "spotify_exporter.archive_cli:main"
 
 [build-system]
 requires = ["hatchling"]

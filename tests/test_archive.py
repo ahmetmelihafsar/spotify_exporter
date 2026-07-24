@@ -3,7 +3,7 @@ import sqlite3
 
 import pytest
 
-from spotify_exporter.archive import ArchiveStore, record_key
+from spotify_exporter.archive import ArchiveStore, delete_archive, record_key
 
 
 def test_archive_deduplicates_records_and_preserves_run_snapshots(tmp_path) -> None:
@@ -110,3 +110,31 @@ def test_record_keys_distinguish_playlist_positions_and_recent_plays() -> None:
         "playlist_tracks", moved_membership
     )
     assert record_key("recently_played", first_play) != record_key("recently_played", later_play)
+
+
+def test_delete_archive_validates_schema_and_removes_exact_sidecars(tmp_path) -> None:
+    archive_path = tmp_path / "archive.sqlite3"
+    archive = ArchiveStore(archive_path)
+    archive.close()
+    wal_path = tmp_path / "archive.sqlite3-wal"
+    shm_path = tmp_path / "archive.sqlite3-shm"
+    wal_path.write_text("sidecar", encoding="utf-8")
+    shm_path.write_text("sidecar", encoding="utf-8")
+    unrelated_path = tmp_path / "keep.sqlite3"
+    unrelated_path.write_text("keep", encoding="utf-8")
+
+    removed = delete_archive(archive_path)
+
+    assert set(removed) == {archive_path, wal_path, shm_path}
+    assert unrelated_path.read_text() == "keep"
+
+
+def test_delete_archive_refuses_unrecognized_database(tmp_path) -> None:
+    foreign_path = tmp_path / "foreign.sqlite3"
+    with sqlite3.connect(foreign_path) as connection:
+        connection.execute("CREATE TABLE unrelated (value TEXT)")
+
+    with pytest.raises(ValueError, match="unrecognized SQLite file"):
+        delete_archive(foreign_path)
+
+    assert foreign_path.exists()
