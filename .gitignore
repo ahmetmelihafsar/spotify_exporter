@@ -3,6 +3,8 @@ __pycache__/
 *.pyc
 exports/
 .env
+.cache*
+.DS_Store
 .pytest_cache/
 .ruff_cache/
 .mypy_cache/
