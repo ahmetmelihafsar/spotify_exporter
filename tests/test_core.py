@@ -97,15 +97,31 @@ def test_all_export_continues_after_a_dataset_failure(
     assert manifest["status"] == "partial"
     assert "playlists failed" in manifest["errors"][0]
     assert "completed with errors" in messages[-1]
-    mock_fetch_liked_songs.assert_called_once_with(core.sp)
-    mock_fetch_playlists.assert_called_once_with(core.sp)
+    mock_fetch_liked_songs.assert_called_once_with(
+        core.sp,
+        cancellation_token=core.cancellation_token,
+    )
+    mock_fetch_playlists.assert_called_once_with(
+        core.sp,
+        cancellation_token=core.cancellation_token,
+    )
     assert mock_fetch_top_items.call_count == 2
-    mock_fetch_recently_played.assert_called_once_with(core.sp, after_ms=None)
-    mock_fetch_saved_albums.assert_called_once_with(core.sp)
-    mock_fetch_followed_artists.assert_called_once_with(core.sp)
-    mock_fetch_saved_shows.assert_called_once_with(core.sp)
-    mock_fetch_saved_episodes.assert_called_once_with(core.sp)
-    mock_fetch_saved_audiobooks.assert_called_once_with(core.sp)
+    mock_fetch_recently_played.assert_called_once_with(
+        core.sp,
+        after_ms=None,
+        cancellation_token=core.cancellation_token,
+    )
+    for fetch_mock in (
+        mock_fetch_saved_albums,
+        mock_fetch_followed_artists,
+        mock_fetch_saved_shows,
+        mock_fetch_saved_episodes,
+        mock_fetch_saved_audiobooks,
+    ):
+        fetch_mock.assert_called_once_with(
+            core.sp,
+            cancellation_token=core.cancellation_token,
+        )
 
 
 @patch("spotify_exporter.core.fetch_liked_songs", return_value=[])
@@ -132,7 +148,10 @@ def test_empty_dataset_is_reported_without_creating_a_file(mock_fetch, tmp_path)
     manifest = json.loads((tmp_path / "manifest.json").read_text())
     assert manifest["datasets"]["liked_songs"]["records"] == 0
     assert manifest["schema_version"] == 2
-    mock_fetch.assert_called_once_with(core.sp)
+    mock_fetch.assert_called_once_with(
+        core.sp,
+        cancellation_token=core.cancellation_token,
+    )
 
 
 @patch(
@@ -153,7 +172,11 @@ def test_recently_played_is_available_as_a_standalone_export(mock_fetch, tmp_pat
     )
 
     assert json.loads((tmp_path / "recently_played.json").read_text())[0]["track_id"] == "track-1"
-    mock_fetch.assert_called_once_with(core.sp, after_ms=None)
+    mock_fetch.assert_called_once_with(
+        core.sp,
+        after_ms=None,
+        cancellation_token=core.cancellation_token,
+    )
 
 
 @patch("spotify_exporter.core.fetch_liked_songs", return_value=[{"id": "track-1"}])
@@ -223,13 +246,21 @@ def test_sqlite_archive_drives_incremental_recent_play_fetch(mock_fetch, tmp_pat
         archive_path=str(archive_path),
     )
 
+    cancellation_tokens = []
     for _ in range(2):
         core = SpotifyExporterCore()
         core.sp = MagicMock()
+        cancellation_tokens.append(core.cancellation_token)
         core.execute_export(request)
 
-    assert mock_fetch.call_args_list[0].kwargs == {"after_ms": None}
-    assert mock_fetch.call_args_list[1].kwargs == {"after_ms": 1784973600000}
+    assert mock_fetch.call_args_list[0].kwargs == {
+        "after_ms": None,
+        "cancellation_token": cancellation_tokens[0],
+    }
+    assert mock_fetch.call_args_list[1].kwargs == {
+        "after_ms": 1784973600000,
+        "cancellation_token": cancellation_tokens[1],
+    }
 
     with sqlite3.connect(archive_path) as connection:
         runs = connection.execute(

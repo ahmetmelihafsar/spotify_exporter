@@ -54,6 +54,11 @@ class CancellationToken:
         if self.is_cancelled:
             raise ExportCancelled("Export cancelled by user.")
 
+    def wait(self, seconds: float) -> None:
+        """Wait for a retry delay while remaining immediately cancellable."""
+        self._event.wait(max(0.0, seconds))
+        self.checkpoint()
+
 
 def emit_progress(
     callback: ProgressCallback | None,

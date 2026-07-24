@@ -1,5 +1,6 @@
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
+from functools import partial
 from typing import Any, cast
 
 import spotipy
@@ -7,6 +8,7 @@ from loguru import logger
 from spotipy.exceptions import SpotifyException
 
 from spotify_exporter.progress import CancellationToken, ProgressCallback, emit_progress
+from spotify_exporter.spotify_api import spotify_call
 
 
 @dataclass
@@ -54,6 +56,8 @@ def _as_dict(value: object) -> dict[str, Any] | None:
 def _collect_offset_pages(
     sp: spotipy.Spotify,
     first_page: dict[str, Any] | None,
+    *,
+    cancellation_token: CancellationToken | None = None,
 ) -> list[dict[str, Any]]:
     """Collect items from a standard Spotify paging object."""
     if not first_page:
@@ -61,7 +65,10 @@ def _collect_offset_pages(
     items = list(first_page.get("items") or [])
     page = first_page
     while page.get("next"):
-        next_page = sp.next(page)
+        next_page = spotify_call(
+            partial(sp.next, page),
+            cancellation_token=cancellation_token,
+        )
         if not next_page:
             break
         page = next_page
@@ -69,7 +76,11 @@ def _collect_offset_pages(
     return [item for item in items if isinstance(item, dict)]
 
 
-def fetch_liked_songs(sp: spotipy.Spotify) -> list[dict[str, Any]]:
+def fetch_liked_songs(
+    sp: spotipy.Spotify,
+    *,
+    cancellation_token: CancellationToken | None = None,
+) -> list[dict[str, Any]]:
     """
     Fetches all liked songs (saved tracks) for the current user.
 
@@ -80,7 +91,10 @@ def fetch_liked_songs(sp: spotipy.Spotify) -> list[dict[str, Any]]:
         A list of dictionaries containing simplified track data.
     """
     logger.info("Fetching liked songs...")
-    results = sp.current_user_saved_tracks(limit=50)
+    results = spotify_call(
+        lambda: sp.current_user_saved_tracks(limit=50),
+        cancellation_token=cancellation_token,
+    )
 
     if not results:
         return []
@@ -88,7 +102,10 @@ def fetch_liked_songs(sp: spotipy.Spotify) -> list[dict[str, Any]]:
     tracks = results.get("items", [])
 
     while results and results.get("next"):
-        results = sp.next(results)
+        results = spotify_call(
+            partial(sp.next, results),
+            cancellation_token=cancellation_token,
+        )
         if results:
             tracks.extend(results.get("items", []))
             logger.debug(f"Fetched {len(tracks)} liked songs so far...")
@@ -119,7 +136,11 @@ def fetch_liked_songs(sp: spotipy.Spotify) -> list[dict[str, Any]]:
     return processed_tracks
 
 
-def fetch_playlists(sp: spotipy.Spotify) -> list[dict[str, Any]]:
+def fetch_playlists(
+    sp: spotipy.Spotify,
+    *,
+    cancellation_token: CancellationToken | None = None,
+) -> list[dict[str, Any]]:
     """
     Fetches all playlists for the current user.
 
@@ -130,7 +151,10 @@ def fetch_playlists(sp: spotipy.Spotify) -> list[dict[str, Any]]:
         A list of dictionaries containing simplified playlist data.
     """
     logger.info("Fetching playlists...")
-    results = sp.current_user_playlists(limit=50)
+    results = spotify_call(
+        lambda: sp.current_user_playlists(limit=50),
+        cancellation_token=cancellation_token,
+    )
 
     if not results:
         return []
@@ -138,7 +162,10 @@ def fetch_playlists(sp: spotipy.Spotify) -> list[dict[str, Any]]:
     playlists = results.get("items", [])
 
     while results and results.get("next"):
-        results = sp.next(results)
+        results = spotify_call(
+            partial(sp.next, results),
+            cancellation_token=cancellation_token,
+        )
         if results:
             playlists.extend(results.get("items", []))
             logger.debug(f"Fetched {len(playlists)} playlists so far...")
@@ -226,10 +253,14 @@ def iter_playlist_tracks(
         position = 0
 
         try:
-            results = sp.playlist_items(
-                playlist_id,
-                limit=50,
-                additional_types=("track",),
+            results = spotify_call(
+                partial(
+                    sp.playlist_items,
+                    playlist_id,
+                    limit=50,
+                    additional_types=("track",),
+                ),
+                cancellation_token=cancellation_token,
             )
 
             while results:
@@ -269,7 +300,10 @@ def iter_playlist_tracks(
 
                 if not results.get("next"):
                     break
-                results = sp.next(results)
+                results = spotify_call(
+                    partial(sp.next, results),
+                    cancellation_token=cancellation_token,
+                )
         except SpotifyException as exc:
             if exc.http_status not in {403, 404}:
                 raise
@@ -296,7 +330,11 @@ def iter_playlist_tracks(
 
 
 def fetch_top_items(
-    sp: spotipy.Spotify, item_type: str = "tracks", time_range: str = "medium_term"
+    sp: spotipy.Spotify,
+    item_type: str = "tracks",
+    time_range: str = "medium_term",
+    *,
+    cancellation_token: CancellationToken | None = None,
 ) -> list[dict[str, Any]]:
     """
     Fetches top artists or tracks for the current user.
@@ -315,9 +353,15 @@ def fetch_top_items(
         raise ValueError("item_type must be 'artists' or 'tracks'")
 
     if item_type == "tracks":
-        results = sp.current_user_top_tracks(limit=50, time_range=time_range)
+        results = spotify_call(
+            lambda: sp.current_user_top_tracks(limit=50, time_range=time_range),
+            cancellation_token=cancellation_token,
+        )
     else:
-        results = sp.current_user_top_artists(limit=50, time_range=time_range)
+        results = spotify_call(
+            lambda: sp.current_user_top_artists(limit=50, time_range=time_range),
+            cancellation_token=cancellation_token,
+        )
 
     if not results:
         return []
@@ -325,7 +369,10 @@ def fetch_top_items(
     items = results.get("items", [])
 
     while results and results.get("next"):
-        results = sp.next(results)
+        results = spotify_call(
+            partial(sp.next, results),
+            cancellation_token=cancellation_token,
+        )
         if results:
             items.extend(results.get("items", []))
             logger.debug(f"Fetched {len(items)} top {item_type} so far...")
@@ -368,6 +415,7 @@ def fetch_recently_played(
     sp: spotipy.Spotify,
     *,
     after_ms: int | None = None,
+    cancellation_token: CancellationToken | None = None,
 ) -> list[dict[str, Any]]:
     """Fetch the user's available recent listening history.
 
@@ -381,8 +429,11 @@ def fetch_recently_played(
     kwargs: dict[str, int] = {"limit": 50}
     if after_ms is not None:
         kwargs["after"] = after_ms
-    page = sp.current_user_recently_played(**kwargs)
-    items = _collect_offset_pages(sp, page)
+    page = spotify_call(
+        lambda: sp.current_user_recently_played(**kwargs),
+        cancellation_token=cancellation_token,
+    )
+    items = _collect_offset_pages(sp, page, cancellation_token=cancellation_token)
     records: list[dict[str, Any]] = []
     for item in items:
         track = _as_dict(item.get("track"))
@@ -408,9 +459,17 @@ def fetch_recently_played(
     return records
 
 
-def fetch_saved_albums(sp: spotipy.Spotify) -> list[dict[str, Any]]:
+def fetch_saved_albums(
+    sp: spotipy.Spotify,
+    *,
+    cancellation_token: CancellationToken | None = None,
+) -> list[dict[str, Any]]:
     """Fetch and flatten every album saved by the current user."""
-    items = _collect_offset_pages(sp, sp.current_user_saved_albums(limit=50))
+    first_page = spotify_call(
+        lambda: sp.current_user_saved_albums(limit=50),
+        cancellation_token=cancellation_token,
+    )
+    items = _collect_offset_pages(sp, first_page, cancellation_token=cancellation_token)
     records: list[dict[str, Any]] = []
     for item in items:
         album = _as_dict(item.get("album"))
@@ -435,11 +494,18 @@ def fetch_saved_albums(sp: spotipy.Spotify) -> list[dict[str, Any]]:
     return records
 
 
-def fetch_followed_artists(sp: spotipy.Spotify) -> list[dict[str, Any]]:
+def fetch_followed_artists(
+    sp: spotipy.Spotify,
+    *,
+    cancellation_token: CancellationToken | None = None,
+) -> list[dict[str, Any]]:
     """Fetch and flatten every artist followed by the current user."""
-    response = sp.current_user_followed_artists(limit=50)
+    response = spotify_call(
+        lambda: sp.current_user_followed_artists(limit=50),
+        cancellation_token=cancellation_token,
+    )
     page = response.get("artists") if response else None
-    items = _collect_offset_pages(sp, page)
+    items = _collect_offset_pages(sp, page, cancellation_token=cancellation_token)
     records: list[dict[str, Any]] = []
     for artist in items:
         external_urls = _as_dict(artist.get("external_urls")) or {}
@@ -462,9 +528,17 @@ def fetch_followed_artists(sp: spotipy.Spotify) -> list[dict[str, Any]]:
     return records
 
 
-def fetch_saved_shows(sp: spotipy.Spotify) -> list[dict[str, Any]]:
+def fetch_saved_shows(
+    sp: spotipy.Spotify,
+    *,
+    cancellation_token: CancellationToken | None = None,
+) -> list[dict[str, Any]]:
     """Fetch and flatten every podcast show saved by the current user."""
-    items = _collect_offset_pages(sp, sp.current_user_saved_shows(limit=50))
+    first_page = spotify_call(
+        lambda: sp.current_user_saved_shows(limit=50),
+        cancellation_token=cancellation_token,
+    )
+    items = _collect_offset_pages(sp, first_page, cancellation_token=cancellation_token)
     records: list[dict[str, Any]] = []
     for item in items:
         show = _as_dict(item.get("show"))
@@ -487,9 +561,17 @@ def fetch_saved_shows(sp: spotipy.Spotify) -> list[dict[str, Any]]:
     return records
 
 
-def fetch_saved_episodes(sp: spotipy.Spotify) -> list[dict[str, Any]]:
+def fetch_saved_episodes(
+    sp: spotipy.Spotify,
+    *,
+    cancellation_token: CancellationToken | None = None,
+) -> list[dict[str, Any]]:
     """Fetch and flatten every podcast episode saved by the current user."""
-    items = _collect_offset_pages(sp, sp.current_user_saved_episodes(limit=50))
+    first_page = spotify_call(
+        lambda: sp.current_user_saved_episodes(limit=50),
+        cancellation_token=cancellation_token,
+    )
+    items = _collect_offset_pages(sp, first_page, cancellation_token=cancellation_token)
     records: list[dict[str, Any]] = []
     for item in items:
         episode = _as_dict(item.get("episode"))
@@ -514,7 +596,11 @@ def fetch_saved_episodes(sp: spotipy.Spotify) -> list[dict[str, Any]]:
     return records
 
 
-def fetch_saved_audiobooks(sp: spotipy.Spotify) -> list[dict[str, Any]]:
+def fetch_saved_audiobooks(
+    sp: spotipy.Spotify,
+    *,
+    cancellation_token: CancellationToken | None = None,
+) -> list[dict[str, Any]]:
     """Fetch and flatten every audiobook saved by the current user.
 
     Spotipy 2.25 does not expose a convenience wrapper for ``/me/audiobooks``,
@@ -524,8 +610,11 @@ def fetch_saved_audiobooks(sp: spotipy.Spotify) -> list[dict[str, Any]]:
         Callable[..., dict[str, Any]],
         sp._get,  # pyright: ignore[reportPrivateUsage]
     )
-    first_page = authenticated_get("me/audiobooks", limit=50)
-    items = _collect_offset_pages(sp, first_page)
+    first_page = spotify_call(
+        lambda: authenticated_get("me/audiobooks", limit=50),
+        cancellation_token=cancellation_token,
+    )
+    items = _collect_offset_pages(sp, first_page, cancellation_token=cancellation_token)
     records: list[dict[str, Any]] = []
     for audiobook in items:
         external_urls = _as_dict(audiobook.get("external_urls")) or {}

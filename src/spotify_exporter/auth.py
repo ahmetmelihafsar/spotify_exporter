@@ -153,7 +153,12 @@ def get_spotify_client() -> spotipy.Spotify:
             "Run 'spotify-cli --check-setup' and make sure the port is free."
         ) from exc
 
-    client = spotipy.Spotify(auth_manager=auth_manager)
+    client = spotipy.Spotify(
+        auth_manager=auth_manager,
+        requests_timeout=15,
+        retries=0,
+        status_retries=0,
+    )
     logger.success("Spotify client authenticated successfully.")
     return client
 

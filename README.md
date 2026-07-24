@@ -205,6 +205,13 @@ reports as inaccessible does not prevent other playlists or datasets from export
 Empty datasets are recorded in the manifest without creating empty data files. During an
 `all` export, an isolated dataset failure is recorded and the remaining datasets continue.
 
+Every Spotify API request uses the same bounded reliability policy. Short-lived `429`
+responses honor `Retry-After` for delays of up to 60 seconds, and transient `5xx`
+responses use limited exponential backoff. Retry waits remain cancellable. Spotify's
+account-level `QUOTA_EXCEEDED` response is reported separately instead of keeping the
+process asleep indefinitely; retry the export after the quota window resets. See
+[Spotify's current quota-mode documentation](https://developer.spotify.com/documentation/web-api/concepts/quota-modes).
+
 ## First-run authentication
 
 The first export starts a temporary listener on `127.0.0.1:8080`, opens Spotify in the

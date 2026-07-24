@@ -11,6 +11,8 @@
   run snapshots, deduplication, and incremental recent-play cursors.
 - Added automatic run comparisons, ranking movements, archive search primitives, JSON
   insights, and a dependency-free local HTML analytics dashboard.
+- Added centralized cancellable retries for transient Spotify failures and explicit
+  handling for account-level `QUOTA_EXCEEDED` responses.
 
 ## 0.2.0 - 2026-07-25
 

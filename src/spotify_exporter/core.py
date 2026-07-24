@@ -127,7 +127,10 @@ class SpotifyExporterCore:
             if req.data_type in ["liked_songs", "all"]:
                 self._attempt_dataset(
                     "liked_songs",
-                    lambda: fetch_liked_songs(sp),
+                    lambda: fetch_liked_songs(
+                        sp,
+                        cancellation_token=self.cancellation_token,
+                    ),
                     req,
                     output_directory,
                     manifest,
@@ -138,7 +141,10 @@ class SpotifyExporterCore:
             if req.data_type in ["playlists", "all"]:
                 playlists = self._attempt_dataset(
                     "playlists",
-                    lambda: fetch_playlists(sp),
+                    lambda: fetch_playlists(
+                        sp,
+                        cancellation_token=self.cancellation_token,
+                    ),
                     req,
                     output_directory,
                     manifest,
@@ -163,6 +169,7 @@ class SpotifyExporterCore:
                         sp,
                         item_type="tracks",
                         time_range=req.time_range,
+                        cancellation_token=self.cancellation_token,
                     ),
                     req,
                     output_directory,
@@ -178,6 +185,7 @@ class SpotifyExporterCore:
                         sp,
                         item_type="artists",
                         time_range=req.time_range,
+                        cancellation_token=self.cancellation_token,
                     ),
                     req,
                     output_directory,
@@ -196,6 +204,7 @@ class SpotifyExporterCore:
                             if self.archive is not None
                             else None
                         ),
+                        cancellation_token=self.cancellation_token,
                     ),
                     req,
                     output_directory,
@@ -207,7 +216,10 @@ class SpotifyExporterCore:
             if req.data_type in ["saved_albums", "all"]:
                 self._attempt_dataset(
                     "saved_albums",
-                    lambda: fetch_saved_albums(sp),
+                    lambda: fetch_saved_albums(
+                        sp,
+                        cancellation_token=self.cancellation_token,
+                    ),
                     req,
                     output_directory,
                     manifest,
@@ -218,7 +230,10 @@ class SpotifyExporterCore:
             if req.data_type in ["followed_artists", "all"]:
                 self._attempt_dataset(
                     "followed_artists",
-                    lambda: fetch_followed_artists(sp),
+                    lambda: fetch_followed_artists(
+                        sp,
+                        cancellation_token=self.cancellation_token,
+                    ),
                     req,
                     output_directory,
                     manifest,
@@ -229,7 +244,10 @@ class SpotifyExporterCore:
             if req.data_type in ["saved_shows", "all"]:
                 self._attempt_dataset(
                     "saved_shows",
-                    lambda: fetch_saved_shows(sp),
+                    lambda: fetch_saved_shows(
+                        sp,
+                        cancellation_token=self.cancellation_token,
+                    ),
                     req,
                     output_directory,
                     manifest,
@@ -240,7 +258,10 @@ class SpotifyExporterCore:
             if req.data_type in ["saved_episodes", "all"]:
                 self._attempt_dataset(
                     "saved_episodes",
-                    lambda: fetch_saved_episodes(sp),
+                    lambda: fetch_saved_episodes(
+                        sp,
+                        cancellation_token=self.cancellation_token,
+                    ),
                     req,
                     output_directory,
                     manifest,
@@ -251,7 +272,10 @@ class SpotifyExporterCore:
             if req.data_type in ["saved_audiobooks", "all"]:
                 self._attempt_dataset(
                     "saved_audiobooks",
-                    lambda: fetch_saved_audiobooks(sp),
+                    lambda: fetch_saved_audiobooks(
+                        sp,
+                        cancellation_token=self.cancellation_token,
+                    ),
                     req,
                     output_directory,
                     manifest,

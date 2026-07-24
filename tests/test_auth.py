@@ -57,7 +57,12 @@ def test_client_uses_pkce_without_a_client_secret(monkeypatch, tmp_path) -> None
     assert "user-follow-read" in oauth_kwargs["scope"]
     assert len(oauth_kwargs["state"]) >= 32
     mock_pkce.return_value.get_access_token.assert_called_once_with()
-    mock_spotify.assert_called_once_with(auth_manager=mock_pkce.return_value)
+    mock_spotify.assert_called_once_with(
+        auth_manager=mock_pkce.return_value,
+        requests_timeout=15,
+        retries=0,
+        status_retries=0,
+    )
     assert client is mock_spotify.return_value
 
 
