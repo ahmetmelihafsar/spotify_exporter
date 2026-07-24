@@ -27,6 +27,7 @@ programs without duplicating business logic between interfaces.
 - Automated tests for authentication, core orchestration, pagination, exporters, and all
   interfaces.
 - Ruff, Mypy, strict Pyright, pre-commit, and a 650-line module limit.
+- GitHub Actions CI for locked installs, tests, static analysis, and package builds.
 
 ## Architecture
 
@@ -64,4 +65,3 @@ These are enhancements rather than current correctness gaps:
 2. Add opt-in audio-feature exports if Spotify API availability and policy allow it.
 3. Add explicit export manifests containing timestamps and per-dataset record counts.
 4. Package signed desktop installers for macOS, Windows, and Linux.
-5. Add CI once the repository is attached to a GitHub remote.
