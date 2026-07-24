@@ -129,7 +129,7 @@ class SpotifyExporterGUI(QMainWindow):
         form_layout.addRow("Output Directory:", self.out_dir_input)
 
         self.output_mode_combo = QComboBox()
-        self.output_mode_combo.addItems(["timestamped", "fail", "overwrite"])
+        self.output_mode_combo.addItems(["timestamped", "fail", "overwrite", "resume"])
         form_layout.addRow("Output Mode:", self.output_mode_combo)
 
         self.archive_path_input = QLineEdit()

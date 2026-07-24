@@ -5,7 +5,7 @@ import tempfile
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, TextIO
+from typing import Any, TextIO, cast
 
 from loguru import logger
 
@@ -106,6 +106,27 @@ def export_text(content: str, path: Path, *, overwrite: bool = False) -> None:
             os.fsync(file_handle.fileno())
 
     _atomic_write(path, write_text, overwrite=overwrite)
+
+
+def load_export_records(files: list[str]) -> list[dict[str, Any]]:
+    """Load records from a prior JSON or CSV export for resume orchestration."""
+    json_path = next((Path(path) for path in files if Path(path).suffix == ".json"), None)
+    if json_path is not None:
+        parsed: object = json.loads(json_path.read_text(encoding="utf-8"))
+        if not isinstance(parsed, list):
+            raise ValueError(f"Resume JSON is not a record list: {json_path}")
+        records: list[dict[str, Any]] = []
+        for value in cast(list[object], parsed):
+            if isinstance(value, dict):
+                record = cast(dict[object, Any], value)
+                records.append({str(key): item for key, item in record.items()})
+        return records
+
+    csv_path = next((Path(path) for path in files if Path(path).suffix == ".csv"), None)
+    if csv_path is not None:
+        with csv_path.open(newline="", encoding="utf-8") as csv_file:
+            return [dict(record) for record in csv.DictReader(csv_file)]
+    return []
 
 
 def export_records(

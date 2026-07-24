@@ -3,7 +3,13 @@ import json
 
 import pytest
 
-from spotify_exporter.exporter import export_records, export_text, export_to_csv, export_to_json
+from spotify_exporter.exporter import (
+    export_records,
+    export_text,
+    export_to_csv,
+    export_to_json,
+    load_export_records,
+)
 
 
 def test_exporters_create_parent_directories_and_unicode_files(tmp_path) -> None:
@@ -90,3 +96,14 @@ def test_text_export_is_atomic_and_respects_overwrite_policy(tmp_path) -> None:
     export_text("<p>second</p>", path, overwrite=True)
 
     assert path.read_text() == "<p>second</p>"
+
+
+def test_resume_loader_supports_json_and_csv_exports(tmp_path) -> None:
+    json_path = tmp_path / "records.json"
+    csv_path = tmp_path / "records.csv"
+    records = [{"id": "one", "name": "Track"}]
+    export_to_json(records, str(json_path))
+    export_to_csv(records, str(csv_path))
+
+    assert load_export_records([str(json_path), str(csv_path)]) == records
+    assert load_export_records([str(csv_path)]) == records

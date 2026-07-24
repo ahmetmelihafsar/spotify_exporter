@@ -125,8 +125,9 @@ Arguments:
 - `--time-range`: `short_term`, `medium_term`, or `long_term`; defaults to
   `medium_term`.
 - `--out-dir`: destination directory; defaults to `exports`.
-- `--output-mode`: `timestamped` (default), `fail`, or `overwrite`. Timestamped mode
-  creates a new run directory; overwrite mode replaces files atomically.
+- `--output-mode`: `timestamped` (default), `fail`, `overwrite`, or `resume`.
+  Timestamped mode creates a new run directory; overwrite mode replaces files atomically.
+  Resume mode continues a compatible interrupted run in the exact `--out-dir`.
 - `--archive [PATH]`: additionally keep a deduplicated SQLite history. Omitting `PATH`
   uses the operating system's private application-data directory. Omitting the option
   disables persistent history.
@@ -211,6 +212,27 @@ responses use limited exponential backoff. Retry waits remain cancellable. Spoti
 account-level `QUOTA_EXCEEDED` response is reported separately instead of keeping the
 process asleep indefinitely; retry the export after the quota window resets. See
 [Spotify's current quota-mode documentation](https://developer.spotify.com/documentation/web-api/concepts/quota-modes).
+
+### Resume an interrupted run
+
+The manifest is also a dataset-level checkpoint. If a run is cancelled, crashes, ends
+partially, or fails after some datasets completed, resume it with the same data type,
+format, time range, and exact run directory:
+
+```bash
+uv run spotify-cli \
+  --data all \
+  --format both \
+  --time-range medium_term \
+  --out-dir exports/interrupted-run-directory \
+  --output-mode resume
+```
+
+The exporter verifies every checkpoint file before trusting it. Completed datasets are
+loaded from their existing JSON or CSV output, included in the new manifest and optional
+archive snapshot, and not requested from Spotify again. A dataset interrupted during
+streaming has no published half-file because writes are atomic, so only that dataset is
+retried. Completed runs and incompatible requests are intentionally rejected.
 
 ## First-run authentication
 

@@ -275,3 +275,69 @@ def test_sqlite_archive_drives_incremental_recent_play_fetch(mock_fetch, tmp_pat
     assert (tmp_path / "exports" / "insights.html").is_file()
     manifest = json.loads((tmp_path / "exports" / "manifest.json").read_text())
     assert len(manifest["reports"]) == 3
+
+
+def test_interrupted_all_export_resumes_only_incomplete_datasets(tmp_path) -> None:
+    output_directory = tmp_path / "resumable"
+    initial_request = ExportRequest(
+        data_type="all",
+        format="json",
+        out_dir=str(output_directory),
+        output_mode="overwrite",
+    )
+    resumed_request = ExportRequest(
+        data_type="all",
+        format="json",
+        out_dir=str(output_directory),
+        output_mode="resume",
+    )
+
+    with (
+        patch("spotify_exporter.core.fetch_liked_songs", return_value=[{"id": "track-1"}]),
+        patch(
+            "spotify_exporter.core.fetch_playlists",
+            side_effect=RuntimeError("temporary failure"),
+        ),
+        patch("spotify_exporter.core.fetch_top_items", return_value=[]),
+        patch("spotify_exporter.core.fetch_recently_played", return_value=[]),
+        patch("spotify_exporter.core.fetch_saved_albums", return_value=[]),
+        patch("spotify_exporter.core.fetch_followed_artists", return_value=[]),
+        patch("spotify_exporter.core.fetch_saved_shows", return_value=[]),
+        patch("spotify_exporter.core.fetch_saved_episodes", return_value=[]),
+        patch("spotify_exporter.core.fetch_saved_audiobooks", return_value=[]),
+    ):
+        initial_core = SpotifyExporterCore()
+        initial_core.sp = MagicMock()
+        initial_core.execute_export(initial_request)
+
+    with (
+        patch("spotify_exporter.core.fetch_liked_songs") as mock_liked,
+        patch("spotify_exporter.core.fetch_playlists", return_value=[]) as mock_playlists,
+        patch("spotify_exporter.core.fetch_top_items") as mock_top,
+        patch("spotify_exporter.core.fetch_recently_played") as mock_recent,
+        patch("spotify_exporter.core.fetch_saved_albums") as mock_albums,
+        patch("spotify_exporter.core.fetch_followed_artists") as mock_artists,
+        patch("spotify_exporter.core.fetch_saved_shows") as mock_shows,
+        patch("spotify_exporter.core.fetch_saved_episodes") as mock_episodes,
+        patch("spotify_exporter.core.fetch_saved_audiobooks") as mock_audiobooks,
+    ):
+        resumed_core = SpotifyExporterCore()
+        resumed_core.sp = MagicMock()
+        messages = resumed_core.execute_export(resumed_request)
+
+    mock_liked.assert_not_called()
+    mock_playlists.assert_called_once()
+    for restored_fetch in (
+        mock_top,
+        mock_recent,
+        mock_albums,
+        mock_artists,
+        mock_shows,
+        mock_episodes,
+        mock_audiobooks,
+    ):
+        restored_fetch.assert_not_called()
+    assert any("Resumed completed dataset liked_songs" in message for message in messages)
+    manifest = json.loads((output_directory / "manifest.json").read_text())
+    assert manifest["status"] == "completed"
+    assert manifest["resumed_from"] is not None

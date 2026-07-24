@@ -13,6 +13,8 @@
   insights, and a dependency-free local HTML analytics dashboard.
 - Added centralized cancellable retries for transient Spotify failures and explicit
   handling for account-level `QUOTA_EXCEEDED` responses.
+- Added manifest-backed `resume` mode that verifies prior outputs and skips only
+  completely written, request-compatible datasets.
 
 ## 0.2.0 - 2026-07-25
 

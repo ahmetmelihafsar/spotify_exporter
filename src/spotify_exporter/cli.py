@@ -80,11 +80,12 @@ def main() -> None:
 
     parser.add_argument(
         "--output-mode",
-        choices=["timestamped", "fail", "overwrite"],
+        choices=["timestamped", "fail", "overwrite", "resume"],
         default="timestamped",
         help=(
             "Output safety policy: create a timestamped run directory (default), "
-            "require an empty directory, or atomically overwrite existing files."
+            "require an empty directory, atomically overwrite existing files, or "
+            "resume an interrupted run from its manifest checkpoints."
         ),
     )
 

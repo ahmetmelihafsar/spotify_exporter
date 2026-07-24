@@ -42,6 +42,7 @@ class ExportManifest:
     application_version: str = field(default_factory=application_version)
     started_at: str = field(default_factory=utc_now)
     completed_at: str | None = None
+    resumed_from: str | None = None
     status: ManifestStatus = "running"
     datasets: dict[str, DatasetManifest] = field(default_factory=dict)
     reports: list[str] = field(default_factory=list)

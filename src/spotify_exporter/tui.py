@@ -114,6 +114,7 @@ class SpotifyExporterTUI(App[None]):
                     ("Timestamped run directory", "timestamped"),
                     ("Require empty directory", "fail"),
                     ("Atomically overwrite", "overwrite"),
+                    ("Resume interrupted run", "resume"),
                 ],
                 id="select_output_mode",
                 value="timestamped",

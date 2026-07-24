@@ -9,7 +9,7 @@ from loguru import logger
 
 from spotify_exporter.archive import ArchiveRunStatus, ArchiveStore
 from spotify_exporter.auth import SpotifySetupError, get_spotify_client
-from spotify_exporter.exporter import export_records
+from spotify_exporter.exporter import export_records, load_export_records
 from spotify_exporter.fetcher import (
     fetch_followed_artists,
     fetch_liked_songs,
@@ -31,6 +31,7 @@ from spotify_exporter.progress import (
     ProgressStage,
     emit_progress,
 )
+from spotify_exporter.resume import ResumeDataset, ResumeError, load_resume_state
 
 ExportFormat = Literal["csv", "json", "both"]
 DataType = Literal[
@@ -47,7 +48,7 @@ DataType = Literal[
     "all",
 ]
 TimeRange = Literal["short_term", "medium_term", "long_term"]
-OutputMode = Literal["timestamped", "fail", "overwrite"]
+OutputMode = Literal["timestamped", "fail", "overwrite", "resume"]
 
 
 class SpotifyAuthenticationError(RuntimeError):
@@ -81,6 +82,7 @@ class SpotifyExporterCore:
         self.cancellation_token = cancellation_token or CancellationToken()
         self.archive: ArchiveStore | None = None
         self.archive_run_id: str | None = None
+        self.resume_datasets: dict[str, ResumeDataset] = {}
 
     def authenticate(self) -> None:
         """Initialize the Spotify client.
@@ -115,12 +117,21 @@ class SpotifyExporterCore:
         assert sp is not None
         output_directory = self._prepare_output_directory(req)
         manifest_path = output_directory / "manifest.json"
+        self.resume_datasets = {}
+        resumed_from: str | None = None
+        if req.output_mode == "resume":
+            resume_state = load_resume_state(manifest_path, asdict(req))
+            self.resume_datasets = resume_state.datasets
+            resumed_from = resume_state.started_at
         manifest = ExportManifest(
             request=asdict(req),
             output_directory=str(output_directory),
+            resumed_from=resumed_from,
         )
         manifest.write(manifest_path)
         messages = [f"Export directory: {output_directory}"]
+        if resumed_from is not None:
+            messages.append(f"Resuming export started at {resumed_from}.")
 
         try:
             self._start_archive(req, output_directory, messages)
@@ -325,6 +336,14 @@ class SpotifyExporterCore:
         messages: list[str],
     ) -> list[dict[str, Any]] | None:
         """Fetch and export one dataset, isolating failures during ``all`` runs."""
+        resumed = self._restore_dataset(
+            name,
+            manifest,
+            manifest_path,
+            messages,
+        )
+        if resumed is not None:
+            return resumed
         try:
             self._checkpoint()
             self._emit("fetching", f"Fetching {name}.", dataset=name)
@@ -362,6 +381,16 @@ class SpotifyExporterCore:
         messages: list[str],
     ) -> None:
         """Fetch playlist tracks while preserving non-fatal access warnings."""
+        if (
+            self._restore_dataset(
+                "playlist_tracks",
+                manifest,
+                manifest_path,
+                messages,
+            )
+            is not None
+        ):
+            return
         warnings: list[str] = []
         try:
             records = iter_playlist_tracks(
@@ -514,10 +543,52 @@ class SpotifyExporterCore:
         manifest.reports.extend(reports)
         messages.extend(f"Generated local report: {report}" for report in reports)
 
+    def _restore_dataset(
+        self,
+        name: str,
+        manifest: ExportManifest,
+        manifest_path: Path,
+        messages: list[str],
+    ) -> list[dict[str, Any]] | None:
+        """Restore one completed dataset from a validated resume checkpoint."""
+        checkpoint = self.resume_datasets.get(name)
+        if checkpoint is None:
+            return None
+        records = load_export_records(checkpoint.files)
+        if len(records) != checkpoint.records:
+            raise ResumeError(
+                f"Cannot resume {name}: expected {checkpoint.records} records "
+                f"but loaded {len(records)}."
+            )
+        if self.archive is not None and self.archive_run_id is not None:
+            records = list(
+                self.archive.capture_dataset(
+                    self.archive_run_id,
+                    name,
+                    records,
+                )
+            )
+        manifest.record_dataset(name, checkpoint.records, checkpoint.files)
+        manifest.write(manifest_path)
+        message = f"Resumed completed dataset {name} ({checkpoint.records} records)."
+        messages.append(message)
+        self._emit(
+            "completed",
+            message,
+            dataset=name,
+            records=checkpoint.records,
+        )
+        return records
+
     @staticmethod
     def _prepare_output_directory(req: ExportRequest) -> Path:
         """Create the requested safe output directory."""
         root = Path(req.out_dir).expanduser()
+
+        if req.output_mode == "resume":
+            if not root.is_dir():
+                raise FileNotFoundError(f"Resume output directory does not exist: {root}.")
+            return root
 
         if req.output_mode == "timestamped":
             run_name = datetime.now(UTC).strftime("spotify-export-%Y%m%dT%H%M%S.%fZ")
