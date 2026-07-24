@@ -42,3 +42,24 @@ def test_client_uses_configured_oauth(
     assert "user-library-read" in oauth_kwargs["scope"]
     mock_spotify.assert_called_once_with(auth_manager=mock_oauth.return_value)
     assert client is mock_spotify.return_value
+
+
+@patch("spotify_exporter.auth.spotipy.Spotify")
+@patch("spotify_exporter.auth.SpotifyOAuth")
+@patch("spotify_exporter.auth.load_dotenv")
+@patch.dict(
+    os.environ,
+    {
+        "SPOTIPY_CLIENT_ID": "client-id",
+        "SPOTIPY_CLIENT_SECRET": "client-secret",
+    },
+    clear=True,
+)
+def test_client_defaults_to_supported_loopback_redirect(
+    mock_load_dotenv,
+    mock_oauth,
+    mock_spotify,
+) -> None:
+    get_spotify_client()
+
+    assert mock_oauth.call_args.kwargs["redirect_uri"] == "http://127.0.0.1:8080/callback"
