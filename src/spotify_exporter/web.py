@@ -19,6 +19,7 @@ from spotify_exporter.core import (
     DataType,
     ExportFormat,
     ExportRequest,
+    OutputMode,
     SpotifyAuthenticationError,
     SpotifyExporterCore,
     TimeRange,
@@ -50,6 +51,7 @@ class ExportRequestPayload(BaseModel):
     format: ExportFormat
     time_range: TimeRange = "medium_term"
     out_dir: str = "exports"
+    output_mode: OutputMode = "timestamped"
 
 
 def get_core() -> SpotifyExporterCore:
@@ -68,6 +70,7 @@ def export_data(
         format=payload.format,
         time_range=payload.time_range,
         out_dir=payload.out_dir,
+        output_mode=payload.output_mode,
     )
 
     try:

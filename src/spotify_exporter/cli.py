@@ -13,6 +13,7 @@ from spotify_exporter.core import (
     DataType,
     ExportFormat,
     ExportRequest,
+    OutputMode,
     SpotifyAuthenticationError,
     SpotifyExporterCore,
     TimeRange,
@@ -64,6 +65,16 @@ def main() -> None:
     )
 
     parser.add_argument(
+        "--output-mode",
+        choices=["timestamped", "fail", "overwrite"],
+        default="timestamped",
+        help=(
+            "Output safety policy: create a timestamped run directory (default), "
+            "require an empty directory, or atomically overwrite existing files."
+        ),
+    )
+
+    parser.add_argument(
         "--check-setup",
         action="store_true",
         help="Validate Spotify OAuth settings and callback port without exporting data.",
@@ -103,6 +114,7 @@ def main() -> None:
         format=cast(ExportFormat, args.format),
         time_range=cast(TimeRange, args.time_range),
         out_dir=args.out_dir,
+        output_mode=cast(OutputMode, args.output_mode),
     )
 
     core = SpotifyExporterCore()

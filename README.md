@@ -17,6 +17,8 @@ engine.
   - `spotify-web`: local FastAPI service.
 - Follow all paginated Spotify responses instead of returning only the first page.
 - Preserve already completed datasets if a later dataset fails during an `all` export.
+- Preserve previous runs in timestamped directories and write files atomically.
+- Record timestamps, request options, record counts, warnings, and failures in a manifest.
 
 ## Requirements
 
@@ -96,7 +98,8 @@ uv run spotify-cli \
   --data all \
   --format both \
   --time-range medium_term \
-  --out-dir exports
+  --out-dir exports \
+  --output-mode timestamped
 ```
 
 Arguments:
@@ -106,6 +109,8 @@ Arguments:
 - `--time-range`: `short_term`, `medium_term`, or `long_term`; defaults to
   `medium_term`.
 - `--out-dir`: destination directory; defaults to `exports`.
+- `--output-mode`: `timestamped` (default), `fail`, or `overwrite`. Timestamped mode
+  creates a new run directory; overwrite mode replaces files atomically.
 
 ### Terminal UI
 
@@ -140,7 +145,8 @@ curl -X POST "http://127.0.0.1:8000/api/export" \
     "data_type": "playlists",
     "format": "json",
     "time_range": "medium_term",
-    "out_dir": "exports"
+    "out_dir": "exports",
+    "output_mode": "timestamped"
   }'
 ```
 
@@ -149,7 +155,9 @@ request-scoped exporter when `POST /api/export` is called.
 
 ## Output files
 
-Depending on the request and selected format, the output directory can contain:
+By default, each request creates a directory such as
+`exports/spotify-export-20260725T021057.123456Z/`. Depending on the request and selected
+format, the run directory can contain:
 
 | File stem | Contents |
 | --- | --- |
@@ -158,9 +166,14 @@ Depending on the request and selected format, the output directory can contain:
 | `playlist_tracks` | Flattened playlist membership and track metadata |
 | `top_tracks_<time_range>` | Ranked top tracks |
 | `top_artists_<time_range>` | Ranked top artists |
+| `manifest.json` | Run status, options, timestamps, record counts, files, and warnings |
 
-Unavailable playlist items and non-track items are skipped. Empty datasets are reported
-without creating empty files.
+Unavailable playlist items and non-track items are skipped. Under Spotify's current
+Development Mode policy, playlist contents are available only for playlists owned by the
+current user or playlists where the user is a collaborator. A playlist that Spotify
+reports as inaccessible does not prevent other playlists or datasets from exporting.
+Empty datasets are recorded in the manifest without creating empty data files. During an
+`all` export, an isolated dataset failure is recorded and the remaining datasets continue.
 
 ## First-run authentication
 

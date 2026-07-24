@@ -9,6 +9,7 @@ from spotify_exporter.core import (
     SpotifyAuthenticationError,
     SpotifyExporterCore,
 )
+from spotify_exporter.fetcher import PlaylistTracksResult
 
 
 @patch(
@@ -35,12 +36,17 @@ def test_playlist_export_writes_metadata_and_tracks(
     playlists = [{"id": "playlist-1", "name": "Road Trip"}]
     tracks = [{"playlist_id": "playlist-1", "track_id": "track-1"}]
     mock_fetch_playlists.return_value = playlists
-    mock_fetch_playlist_tracks.return_value = tracks
+    mock_fetch_playlist_tracks.return_value = PlaylistTracksResult(records=tracks)
     core = SpotifyExporterCore()
     core.sp = MagicMock()
 
     messages = core.execute_export(
-        ExportRequest(data_type="playlists", format="json", out_dir=str(tmp_path))
+        ExportRequest(
+            data_type="playlists",
+            format="json",
+            out_dir=str(tmp_path),
+            output_mode="overwrite",
+        )
     )
 
     assert json.loads((tmp_path / "playlists.json").read_text()) == playlists
@@ -49,22 +55,35 @@ def test_playlist_export_writes_metadata_and_tracks(
     mock_fetch_playlist_tracks.assert_called_once_with(core.sp, playlists)
 
 
+@patch("spotify_exporter.core.fetch_top_items", return_value=[])
 @patch("spotify_exporter.core.fetch_playlists", side_effect=RuntimeError("Spotify unavailable"))
 @patch("spotify_exporter.core.fetch_liked_songs", return_value=[{"id": "track-1"}])
-def test_all_export_persists_completed_datasets_before_later_failure(
+def test_all_export_continues_after_a_dataset_failure(
     mock_fetch_liked_songs,
     mock_fetch_playlists,
+    mock_fetch_top_items,
     tmp_path,
 ) -> None:
     core = SpotifyExporterCore()
     core.sp = MagicMock()
 
-    with pytest.raises(RuntimeError, match="Spotify unavailable"):
-        core.execute_export(ExportRequest(data_type="all", format="json", out_dir=str(tmp_path)))
+    messages = core.execute_export(
+        ExportRequest(
+            data_type="all",
+            format="json",
+            out_dir=str(tmp_path),
+            output_mode="overwrite",
+        )
+    )
 
     assert json.loads((tmp_path / "liked_songs.json").read_text()) == [{"id": "track-1"}]
+    manifest = json.loads((tmp_path / "manifest.json").read_text())
+    assert manifest["status"] == "partial"
+    assert "playlists failed" in manifest["errors"][0]
+    assert "completed with errors" in messages[-1]
     mock_fetch_liked_songs.assert_called_once_with(core.sp)
     mock_fetch_playlists.assert_called_once_with(core.sp)
+    assert mock_fetch_top_items.call_count == 2
 
 
 @patch("spotify_exporter.core.fetch_liked_songs", return_value=[])
@@ -73,12 +92,40 @@ def test_empty_dataset_is_reported_without_creating_a_file(mock_fetch, tmp_path)
     core.sp = MagicMock()
 
     messages = core.execute_export(
-        ExportRequest(data_type="liked_songs", format="both", out_dir=str(tmp_path))
+        ExportRequest(
+            data_type="liked_songs",
+            format="both",
+            out_dir=str(tmp_path),
+            output_mode="overwrite",
+        )
     )
 
     assert messages == [
+        f"Export directory: {tmp_path}",
         "No data returned for liked_songs, skipping.",
+        f"Manifest written to {tmp_path / 'manifest.json'}",
         "Export completed successfully!",
     ]
-    assert list(tmp_path.iterdir()) == []
+    assert [path.name for path in tmp_path.iterdir()] == ["manifest.json"]
+    manifest = json.loads((tmp_path / "manifest.json").read_text())
+    assert manifest["datasets"]["liked_songs"]["records"] == 0
     mock_fetch.assert_called_once_with(core.sp)
+
+
+@patch("spotify_exporter.core.fetch_liked_songs", return_value=[{"id": "track-1"}])
+def test_timestamped_output_preserves_previous_runs(mock_fetch, tmp_path) -> None:
+    core = SpotifyExporterCore()
+    core.sp = MagicMock()
+
+    core.execute_export(
+        ExportRequest(data_type="liked_songs", format="json", out_dir=str(tmp_path))
+    )
+    core.execute_export(
+        ExportRequest(data_type="liked_songs", format="json", out_dir=str(tmp_path))
+    )
+
+    run_directories = sorted(path for path in tmp_path.iterdir() if path.is_dir())
+    assert len(run_directories) == 2
+    assert all((run_dir / "liked_songs.json").exists() for run_dir in run_directories)
+    assert all((run_dir / "manifest.json").exists() for run_dir in run_directories)
+    assert mock_fetch.call_count == 2

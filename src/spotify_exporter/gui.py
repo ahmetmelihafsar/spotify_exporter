@@ -99,6 +99,10 @@ class SpotifyExporterGUI(QMainWindow):
         self.out_dir_input = QLineEdit("exports")
         form_layout.addRow("Output Directory:", self.out_dir_input)
 
+        self.output_mode_combo = QComboBox()
+        self.output_mode_combo.addItems(["timestamped", "fail", "overwrite"])
+        form_layout.addRow("Output Mode:", self.output_mode_combo)
+
         main_layout.addLayout(form_layout)
 
         # Export Button
@@ -119,12 +123,14 @@ class SpotifyExporterGUI(QMainWindow):
         export_format = self.format_combo.currentText()
         time_range = self.time_range_combo.currentText()
         out_dir = self.out_dir_input.text()
+        output_mode = self.output_mode_combo.currentText()
 
         req = ExportRequest(
             data_type=data_type,  # type: ignore
             format=export_format,  # type: ignore
             time_range=time_range,  # type: ignore
             out_dir=out_dir,
+            output_mode=output_mode,  # type: ignore
         )
 
         self.export_btn.setEnabled(False)

@@ -1,10 +1,12 @@
 from unittest.mock import MagicMock
 
 import pytest
+from spotipy.exceptions import SpotifyException
 
 from spotify_exporter.fetcher import (
     fetch_liked_songs,
     fetch_playlist_tracks,
+    fetch_playlists,
     fetch_top_items,
 )
 
@@ -62,7 +64,7 @@ def test_playlist_tracks_preserve_positions_across_pages() -> None:
                 "added_at": "2026-01-03",
                 "added_by": None,
                 "is_local": True,
-                "track": _track("two", "Second"),
+                "item": _track("two", "Second"),
             }
         ],
         "next": None,
@@ -79,7 +81,8 @@ def test_playlist_tracks_preserve_positions_across_pages() -> None:
         }
     ]
 
-    tracks = fetch_playlist_tracks(spotify, playlists)
+    result = fetch_playlist_tracks(spotify, playlists)
+    tracks = result.records
 
     assert [track["track_id"] for track in tracks] == ["one", "two"]
     assert [track["position"] for track in tracks] == [1, 3]
@@ -90,6 +93,50 @@ def test_playlist_tracks_preserve_positions_across_pages() -> None:
         additional_types=("track",),
     )
     spotify.next.assert_called_once_with(first_page)
+    assert result.warnings == []
+
+
+def test_playlists_support_current_items_summary_shape() -> None:
+    spotify = MagicMock()
+    spotify.current_user_playlists.return_value = {
+        "items": [
+            {
+                "id": "playlist-1",
+                "name": "Owned",
+                "owner": {"id": "user-1", "display_name": "Ada"},
+                "items": {"total": 12},
+                "collaborative": True,
+                "public": False,
+                "external_urls": {"spotify": "https://open.spotify.com/playlist/playlist-1"},
+            }
+        ],
+        "next": None,
+    }
+
+    playlists = fetch_playlists(spotify)
+
+    assert playlists[0]["tracks_total"] == 12
+    assert playlists[0]["owner_id"] == "user-1"
+    assert playlists[0]["collaborative"] is True
+
+
+def test_playlist_tracks_skip_inaccessible_playlist_and_continue() -> None:
+    spotify = MagicMock()
+    spotify.playlist_items.side_effect = [
+        SpotifyException(403, -1, "Forbidden"),
+        {"items": [{"track": _track("two", "Second")}], "next": None},
+    ]
+    playlists = [
+        {"id": "blocked", "name": "Blocked", "tracks_total": 1},
+        {"id": "available", "name": "Available", "tracks_total": 1},
+    ]
+
+    result = fetch_playlist_tracks(spotify, playlists)
+
+    assert [track["track_id"] for track in result.records] == ["two"]
+    assert len(result.warnings) == 1
+    assert "Blocked" in result.warnings[0]
+    assert "HTTP 403" in result.warnings[0]
 
 
 def test_top_items_reject_unknown_item_type() -> None:

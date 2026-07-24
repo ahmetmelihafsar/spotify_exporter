@@ -23,7 +23,15 @@ def test_cli_export(mock_execute, caplog):
     # Mocking the core execute so we don't actually hit Spotify API or disk
     mock_execute.return_value = ["Export completed successfully!"]
 
-    test_args = ["spotify-cli", "--data", "top_artists", "--format", "both"]
+    test_args = [
+        "spotify-cli",
+        "--data",
+        "top_artists",
+        "--format",
+        "both",
+        "--output-mode",
+        "fail",
+    ]
     with patch.object(sys, "argv", test_args):
         cli_main()
 
@@ -32,6 +40,7 @@ def test_cli_export(mock_execute, caplog):
     called_req = mock_execute.call_args[0][0]
     assert called_req.data_type == "top_artists"
     assert called_req.format == "both"
+    assert called_req.output_mode == "fail"
 
 
 @patch("spotify_exporter.cli.SpotifyExporterCore.execute_export")

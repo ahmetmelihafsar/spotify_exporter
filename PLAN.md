@@ -22,6 +22,9 @@ programs without duplicating business logic between interfaces.
 - CLI, Textual TUI, PySide6 GUI, and FastAPI Web API.
 - Request-scoped Web API exporter instances.
 - Incremental `all` exports so completed datasets reach disk before later work starts.
+- Timestamped output runs, atomic file replacement, and explicit overwrite policy.
+- Per-run manifests with record counts, warnings, errors, and request metadata.
+- Isolated playlist access failures so one unavailable playlist cannot stop a run.
 - Structured authentication failures and interface-appropriate error handling.
 - Reproducible runtime and development dependencies in `pyproject.toml` and `uv.lock`.
 - Automated tests for authentication, core orchestration, pagination, exporters, and all
@@ -63,5 +66,4 @@ These are enhancements rather than current correctness gaps:
 
 1. Stream very large library exports directly to disk to further reduce peak memory use.
 2. Add opt-in audio-feature exports if Spotify API availability and policy allow it.
-3. Add explicit export manifests containing timestamps and per-dataset record counts.
-4. Package signed desktop installers for macOS, Windows, and Linux.
+3. Package signed desktop installers for macOS, Windows, and Linux.

@@ -20,6 +20,7 @@ def test_gui_defaults(app):
     assert app.format_combo.currentText() == "csv"
     assert app.time_range_combo.currentText() == "medium_term"
     assert app.out_dir_input.text() == "exports"
+    assert app.output_mode_combo.currentText() == "timestamped"
     assert "Spotify Premium" in app.setup_note.text()
     assert app.dashboard_btn.text() == "Open Spotify Dashboard"
 

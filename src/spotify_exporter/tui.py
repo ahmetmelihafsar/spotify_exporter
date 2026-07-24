@@ -2,7 +2,7 @@ import webbrowser
 
 from textual import work
 from textual.app import App, ComposeResult
-from textual.containers import Container, Vertical
+from textual.containers import Vertical, VerticalScroll
 from textual.widgets import Button, Collapsible, Footer, Header, Input, Log, Select, Static
 from textual.worker import get_current_worker
 
@@ -47,7 +47,7 @@ class SpotifyExporterTUI(App[None]):
 
     def compose(self) -> ComposeResult:
         yield Header()
-        with Container(id="main-container"):
+        with VerticalScroll(id="main-container"):
             with Collapsible(title="Spotify Setup", collapsed=True, id="setup-section"):
                 yield Static(
                     format_spotify_setup_guide(),
@@ -92,6 +92,17 @@ class SpotifyExporterTUI(App[None]):
 
             yield Static("Output Directory:")
             yield Input(value="exports", id="input_out_dir")
+
+            yield Static("Output Safety:")
+            yield Select(
+                [
+                    ("Timestamped run directory", "timestamped"),
+                    ("Require empty directory", "fail"),
+                    ("Atomically overwrite", "overwrite"),
+                ],
+                id="select_output_mode",
+                value="timestamped",
+            )
 
             with Vertical(classes="row"):
                 yield Button("Export Data", id="btn_export", variant="primary")
@@ -142,11 +153,13 @@ class SpotifyExporterTUI(App[None]):
             data_sel = self.query_one("#select_data", Select)
             format_sel = self.query_one("#select_format", Select)
             time_range_sel = self.query_one("#select_time_range", Select)
+            output_mode_sel = self.query_one("#select_output_mode", Select)
             out_input = self.query_one("#input_out_dir", Input)
 
             data_val = data_sel.value
             format_val = format_sel.value
             time_range_val = time_range_sel.value
+            output_mode_val = output_mode_sel.value
             out_val = out_input.value
 
             if not data_val:
@@ -158,6 +171,7 @@ class SpotifyExporterTUI(App[None]):
                 format=format_val,  # type: ignore
                 time_range=time_range_val,  # type: ignore
                 out_dir=out_val,
+                output_mode=output_mode_val,  # type: ignore
             )
 
             self.log_message(f"Starting export: {data_val} -> {format_val} at '{out_val}'")

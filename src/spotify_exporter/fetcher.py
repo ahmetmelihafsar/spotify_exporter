@@ -1,7 +1,17 @@
+from dataclasses import dataclass, field
 from typing import Any
 
 import spotipy
 from loguru import logger
+from spotipy.exceptions import SpotifyException
+
+
+@dataclass
+class PlaylistTracksResult:
+    """Playlist track records plus non-fatal access warnings."""
+
+    records: list[dict[str, Any]] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
 
 
 def fetch_liked_songs(sp: spotipy.Spotify) -> list[dict[str, Any]]:
@@ -32,7 +42,10 @@ def fetch_liked_songs(sp: spotipy.Spotify) -> list[dict[str, Any]]:
 
     processed_tracks = []
     for item in tracks:
-        track = item.get("track", {})
+        track = item.get("track") if item else None
+        if not track:
+            logger.warning("Skipping an unavailable saved track.")
+            continue
         processed_tracks.append(
             {
                 "added_at": item.get("added_at", ""),
@@ -81,12 +94,16 @@ def fetch_playlists(sp: spotipy.Spotify) -> list[dict[str, Any]]:
     for pl in playlists:
         if pl is None:
             continue
+        owner = pl.get("owner") or {}
+        items_summary = pl.get("items") or pl.get("tracks") or {}
         processed_playlists.append(
             {
                 "id": pl.get("id", ""),
                 "name": pl.get("name", ""),
-                "owner": pl.get("owner", {}).get("display_name", ""),
-                "tracks_total": pl.get("tracks", {}).get("total", 0),
+                "owner": owner.get("display_name", ""),
+                "owner_id": owner.get("id", ""),
+                "collaborative": pl.get("collaborative", False),
+                "tracks_total": items_summary.get("total", 0),
                 "public": pl.get("public", False),
                 "url": pl.get("external_urls", {}).get("spotify", ""),
             }
@@ -97,7 +114,7 @@ def fetch_playlists(sp: spotipy.Spotify) -> list[dict[str, Any]]:
 
 def fetch_playlist_tracks(
     sp: spotipy.Spotify, playlists: list[dict[str, Any]]
-) -> list[dict[str, Any]]:
+) -> PlaylistTracksResult:
     """
     Fetches every track from the supplied playlists.
 
@@ -106,10 +123,11 @@ def fetch_playlist_tracks(
         playlists: Simplified playlist records returned by :func:`fetch_playlists`.
 
     Returns:
-        A flattened list containing playlist context and track data. Unavailable
-        and non-track playlist items are skipped.
+        Flattened playlist track records and warnings for inaccessible playlists.
+        Unavailable and non-track playlist items are skipped.
     """
     processed_tracks: list[dict[str, Any]] = []
+    warnings: list[str] = []
 
     for playlist in playlists:
         playlist_id = str(playlist.get("id", ""))
@@ -117,54 +135,70 @@ def fetch_playlist_tracks(
             logger.warning("Skipping a playlist without an id.")
             continue
 
+        if playlist.get("tracks_total") == 0:
+            logger.debug(f"Skipping empty playlist: {playlist.get('name', playlist_id)}")
+            continue
+
         logger.info(f"Fetching tracks for playlist: {playlist.get('name', playlist_id)}")
-        results = sp.playlist_items(
-            playlist_id,
-            limit=50,
-            additional_types=("track",),
-        )
         position = 0
 
-        while results:
-            for item in results.get("items", []):
-                position += 1
-                track = item.get("track") if item else None
-                if not track or track.get("type") not in (None, "track"):
-                    logger.debug(
-                        f"Skipping unavailable playlist item at position {position} "
-                        f"in {playlist_id}."
+        try:
+            results = sp.playlist_items(
+                playlist_id,
+                limit=50,
+                additional_types=("track",),
+            )
+
+            while results:
+                for item in results.get("items", []):
+                    position += 1
+                    track = (item.get("item") or item.get("track")) if item else None
+                    if not track or track.get("type") not in (None, "track"):
+                        logger.debug(
+                            f"Skipping unavailable playlist item at position {position} "
+                            f"in {playlist_id}."
+                        )
+                        continue
+
+                    processed_tracks.append(
+                        {
+                            "playlist_id": playlist_id,
+                            "playlist_name": playlist.get("name", ""),
+                            "playlist_owner": playlist.get("owner", ""),
+                            "playlist_url": playlist.get("url", ""),
+                            "position": position,
+                            "added_at": item.get("added_at", ""),
+                            "added_by": (item.get("added_by") or {}).get("id", ""),
+                            "track_id": track.get("id", ""),
+                            "track_name": track.get("name", ""),
+                            "artists": ", ".join(
+                                artist.get("name", "") for artist in track.get("artists", [])
+                            ),
+                            "album": (track.get("album") or {}).get("name", ""),
+                            "duration_ms": track.get("duration_ms", 0),
+                            "is_local": item.get("is_local", False),
+                            "track_url": (track.get("external_urls") or {}).get("spotify", ""),
+                        }
                     )
-                    continue
 
-                processed_tracks.append(
-                    {
-                        "playlist_id": playlist_id,
-                        "playlist_name": playlist.get("name", ""),
-                        "playlist_owner": playlist.get("owner", ""),
-                        "playlist_url": playlist.get("url", ""),
-                        "position": position,
-                        "added_at": item.get("added_at", ""),
-                        "added_by": (item.get("added_by") or {}).get("id", ""),
-                        "track_id": track.get("id", ""),
-                        "track_name": track.get("name", ""),
-                        "artists": ", ".join(
-                            artist.get("name", "") for artist in track.get("artists", [])
-                        ),
-                        "album": (track.get("album") or {}).get("name", ""),
-                        "duration_ms": track.get("duration_ms", 0),
-                        "is_local": item.get("is_local", False),
-                        "track_url": (track.get("external_urls") or {}).get("spotify", ""),
-                    }
-                )
-
-            if not results.get("next"):
-                break
-            results = sp.next(results)
+                if not results.get("next"):
+                    break
+                results = sp.next(results)
+        except SpotifyException as exc:
+            if exc.http_status not in {403, 404}:
+                raise
+            warning = (
+                f"Skipped inaccessible playlist '{playlist.get('name', playlist_id)}' "
+                f"({playlist_id}); Spotify returned HTTP {exc.http_status}."
+            )
+            warnings.append(warning)
+            logger.warning(warning)
+            continue
 
         logger.debug(f"Fetched {position} playlist items from {playlist.get('name', playlist_id)}.")
 
     logger.success(f"Successfully fetched {len(processed_tracks)} playlist tracks.")
-    return processed_tracks
+    return PlaylistTracksResult(records=processed_tracks, warnings=warnings)
 
 
 def fetch_top_items(

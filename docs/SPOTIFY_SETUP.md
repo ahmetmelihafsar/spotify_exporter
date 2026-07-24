@@ -25,6 +25,15 @@ check Spotify's current
 [quota mode documentation](https://developer.spotify.com/documentation/web-api/concepts/quota-modes)
 if the Dashboard shows a quota or user-limit error.
 
+Spotify also limits playlist item access to playlists owned by the authenticated user or
+playlists where that user is a collaborator. Followed playlists can still appear in the
+playlist metadata export while their items remain unavailable. The exporter records the
+available metadata and continues past any HTTP 403 response instead of failing the whole
+run. See Spotify's
+[Get Playlist Items reference](https://developer.spotify.com/documentation/web-api/reference/get-playlists-items)
+and
+[February 2026 migration guide](https://developer.spotify.com/documentation/web-api/tutorials/february-2026-migration-guide).
+
 ## Create and configure the app
 
 1. Open the [Developer Dashboard](https://developer.spotify.com/dashboard/).

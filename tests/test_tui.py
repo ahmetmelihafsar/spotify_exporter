@@ -15,12 +15,14 @@ async def test_tui_layout():
         data_sel = app.query_one("#select_data", Select)
         format_sel = app.query_one("#select_format", Select)
         time_range_sel = app.query_one("#select_time_range", Select)
+        output_mode_sel = app.query_one("#select_output_mode", Select)
         out_input = app.query_one("#input_out_dir", Input)
         setup_guide = app.query_one("#setup-guide", Static)
 
         assert data_sel is not None
         assert format_sel.value == "csv"
         assert time_range_sel.value == "medium_term"
+        assert output_mode_sel.value == "timestamped"
         assert out_input.value == "exports"
         assert "Spotify Premium" in str(setup_guide.render())
 
@@ -31,7 +33,7 @@ async def test_tui_export_flow(mock_execute):
     mock_execute.return_value = ["Mocking auth...", "Export completed successfully!"]
 
     app = SpotifyExporterTUI()
-    async with app.run_test() as pilot:
+    async with app.run_test(size=(80, 40)) as pilot:
         # We need to set a value in the data dropdown before clicking export
         data_sel = app.query_one("#select_data", Select)
         data_sel.value = "liked_songs"
@@ -55,6 +57,7 @@ async def test_tui_export_flow(mock_execute):
         assert called_req.data_type == "liked_songs"
         assert called_req.format == "csv"
         assert called_req.time_range == "short_term"
+        assert called_req.output_mode == "timestamped"
 
 
 @pytest.mark.asyncio
