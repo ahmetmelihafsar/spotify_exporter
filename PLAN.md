@@ -83,6 +83,43 @@ uv run pyright
 uv run pre-commit run --all-files
 ```
 
+## Active insights roadmap
+
+Each package is independently testable and should land in its own commit. Native
+interfaces remain presentation layers; archive reading and analysis stay in the shared
+core.
+
+- [ ] Simplify local insights setup:
+  - replace the technical empty archive-path requirement with an explicit opt-in;
+  - use the private per-user archive path by default;
+  - keep custom archive paths available as an advanced choice;
+  - explain that analysis remains local and that archives contain personal data.
+- [ ] Add typed archive insight queries:
+  - publish typed overview, run-history, change, and record-page results;
+  - support stable dataset filters and bounded pagination;
+  - keep every read operation offline and read-only.
+- [ ] Add an accessible Insights workspace:
+  - separate Export and Insights without extending the window vertically;
+  - provide Overview, Browse, and Changes destinations;
+  - include keyboard navigation and semantic accessibility metadata.
+- [ ] Add listening overview and charts:
+  - show archive counts, plays, unique tracks, estimated hours, and repeat ratio;
+  - visualize top tracks/artists plus plays by local hour and ordered weekday;
+  - provide accessible textual or tabular equivalents for every chart.
+- [ ] Add a searchable archive data explorer:
+  - offer dataset filtering, bounded search, pagination, and sorting;
+  - show a readable record detail view without logging personal data;
+  - handle empty and unknown fields without breaking the table.
+- [ ] Add export history and change inspection:
+  - show completed and partial runs in chronological order;
+  - expose per-dataset added, removed, updated, and rank-movement details;
+  - make Spotify's recent-play append-only behavior explicit.
+- [ ] Harden insights for production:
+  - avoid unbounded archive scans and keep large archives responsive;
+  - cover loading, empty, stale, missing, and invalid-archive states;
+  - verify privacy, keyboard access, minimum-size layout, and screen-reader context;
+  - use synthetic fixtures for tests and documentation screenshots.
+
 ## Possible future work
 
 These are intentionally deferred rather than current correctness gaps:
