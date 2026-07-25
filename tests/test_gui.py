@@ -1,4 +1,5 @@
 import sqlite3
+from contextlib import closing
 from datetime import datetime
 from unittest.mock import patch
 
@@ -340,7 +341,7 @@ def test_gui_export_history_paginates_and_explains_typed_changes(app, qtbot, tmp
 
 def test_gui_insights_handles_invalid_and_missing_archives(app, qtbot, tmp_path):
     invalid_path = tmp_path / "foreign.sqlite3"
-    with sqlite3.connect(invalid_path) as connection:
+    with closing(sqlite3.connect(invalid_path)) as connection:
         connection.execute("CREATE TABLE unrelated (value TEXT)")
 
     app.show()
