@@ -1,9 +1,10 @@
 import sys
+from itertools import pairwise
 from pathlib import Path
 from typing import cast
 
 from loguru import logger
-from PySide6.QtCore import QThread, QUrl, Signal
+from PySide6.QtCore import Qt, QThread, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QApplication,
@@ -317,6 +318,58 @@ class SpotifyExporterGUI(QMainWindow):
         self.log_output.setMinimumHeight(150)
         activity_layout.addWidget(self.log_output)
         main_layout.addWidget(activity_group, 1)
+        self._configure_accessibility()
+
+    def _configure_accessibility(self) -> None:
+        """Provide semantic labels and a deterministic keyboard focus order."""
+        self.setup_status.setAccessibleName("Spotify setup status")
+        self.client_id_input.setAccessibleName("Spotify Client ID")
+        self.client_id_input.setAccessibleDescription(
+            "Client ID copied from the Spotify Developer Dashboard. No Client Secret is needed."
+        )
+        self.data_combo.setAccessibleName("Data Type")
+        self.data_combo.setAccessibleDescription("Spotify data collection to export.")
+        self.format_combo.setAccessibleName("Export Format")
+        self.format_combo.setAccessibleDescription("File format for exported records.")
+        self.time_range_combo.setAccessibleName("Time Range")
+        self.time_range_combo.setAccessibleDescription(
+            "Time period used by top tracks and top artists exports."
+        )
+        self.out_dir_input.setAccessibleName("Output Directory")
+        self.out_dir_input.setAccessibleDescription("Directory where export files are written.")
+        self.output_mode_combo.setAccessibleName("Output Mode")
+        self.output_mode_combo.setAccessibleDescription(
+            "How existing output files and interrupted exports are handled."
+        )
+        self.archive_path_input.setAccessibleName("SQLite Archive")
+        self.archive_path_input.setAccessibleDescription(
+            "Optional local SQLite archive for history and incremental exports."
+        )
+        self.log_output.setAccessibleName("Activity Log")
+        self.log_output.setAccessibleDescription("Setup checks and export progress.")
+
+        focus_order = (
+            self.client_id_input,
+            self.save_setup_btn,
+            self.dashboard_btn,
+            self.check_setup_btn,
+            self.clear_login_btn,
+            self.data_combo,
+            self.format_combo,
+            self.time_range_combo,
+            self.out_dir_input,
+            self.output_mode_combo,
+            self.archive_path_input,
+            self.export_btn,
+            self.cancel_btn,
+            self.open_output_btn,
+            self.delete_archive_btn,
+            self.log_output,
+        )
+        for widget in focus_order:
+            widget.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        for current, following in pairwise(focus_order):
+            QWidget.setTabOrder(current, following)
 
     def start_export(self) -> None:
         data_type = cast(DataType, self.data_combo.currentData())

@@ -1,6 +1,7 @@
 from unittest.mock import patch
 
 import pytest
+from PySide6.QtCore import Qt
 
 from spotify_exporter.auth import SpotifySetup, SpotifySetupError
 from spotify_exporter.core import ExportRequest
@@ -34,6 +35,35 @@ def test_gui_defaults(app):
     assert not app.cancel_btn.isEnabled()
     assert "Client Secret" in app.setup_note.text()
     assert app.dashboard_btn.text() == "Open Spotify Dashboard"
+    assert app.client_id_input.accessibleName() == "Spotify Client ID"
+    assert app.data_combo.accessibleName() == "Data Type"
+    assert app.format_combo.accessibleName() == "Export Format"
+    assert app.log_output.accessibleName() == "Activity Log"
+
+
+def test_gui_keyboard_focus_reaches_export_combos(app, qtbot):
+    app.show()
+    app.client_id_input.setFocus()
+
+    expected_focus_order = [
+        app.save_setup_btn,
+        app.dashboard_btn,
+        app.check_setup_btn,
+        app.clear_login_btn,
+        app.data_combo,
+        app.format_combo,
+        app.time_range_combo,
+        app.out_dir_input,
+        app.output_mode_combo,
+        app.archive_path_input,
+        app.export_btn,
+    ]
+    for expected_widget in expected_focus_order:
+        qtbot.keyClick(app, Qt.Key.Key_Tab)
+        assert app.focusWidget() is expected_widget, (
+            f"expected {expected_widget.objectName()} {expected_widget!r}, "
+            f"got {app.focusWidget()!r}"
+        )
 
 
 @patch("spotify_exporter.gui.save_spotify_client_id")
