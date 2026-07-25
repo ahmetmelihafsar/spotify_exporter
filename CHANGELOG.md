@@ -25,6 +25,8 @@
   presenting data from an earlier run as current.
 - Added packaged-app Client ID storage and refreshed the native GUI with clearer labels,
   stable spacing, connection status, and a focused dark visual hierarchy.
+- Fixed Windows archive deletion and made release tests and continuous integration
+  explicitly cross-platform.
 
 ## 0.2.0 - 2026-07-25
 

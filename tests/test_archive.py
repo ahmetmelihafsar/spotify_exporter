@@ -1,5 +1,7 @@
 import json
+import os
 import sqlite3
+from contextlib import closing
 
 import pytest
 
@@ -39,7 +41,7 @@ def test_archive_deduplicates_records_and_preserves_run_snapshots(tmp_path) -> N
     archive.close()
 
     assert first_records == [{"id": "track-1", "name": "Original"}]
-    with sqlite3.connect(archive_path) as connection:
+    with closing(sqlite3.connect(archive_path)) as connection:
         archived = connection.execute(
             "SELECT record_json FROM archive_records ORDER BY record_key"
         ).fetchall()
@@ -55,7 +57,8 @@ def test_archive_deduplicates_records_and_preserves_run_snapshots(tmp_path) -> N
     assert {json.loads(row[0])["name"] for row in archived} == {"Updated", "New"}
     assert len(snapshots) == 3
     assert {row[1] for row in snapshots} == {"new", "updated"}
-    assert archive_path.stat().st_mode & 0o777 == 0o600
+    if os.name != "nt":
+        assert archive_path.stat().st_mode & 0o777 == 0o600
 
 
 def test_archive_updates_recent_play_cursor_only_after_success(tmp_path) -> None:
@@ -136,7 +139,7 @@ def test_delete_archive_validates_schema_and_removes_exact_sidecars(tmp_path) ->
 
 def test_delete_archive_refuses_unrecognized_database(tmp_path) -> None:
     foreign_path = tmp_path / "foreign.sqlite3"
-    with sqlite3.connect(foreign_path) as connection:
+    with closing(sqlite3.connect(foreign_path)) as connection:
         connection.execute("CREATE TABLE unrelated (value TEXT)")
 
     with pytest.raises(ValueError, match="unrecognized SQLite file"):

@@ -93,7 +93,7 @@ jobs:
         run: Compress-Archive -Path dist/SpotifyExporter -DestinationPath "${{ matrix.artifact }}.zip"
 
       - name: Upload release artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: ${{ matrix.artifact }}
           path: |
@@ -110,7 +110,7 @@ jobs:
         uses: actions/checkout@v5
 
       - name: Download desktop artifacts
-        uses: actions/download-artifact@v5
+        uses: actions/download-artifact@v8
         with:
           path: release-assets
           merge-multiple: true

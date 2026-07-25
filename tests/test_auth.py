@@ -60,7 +60,8 @@ def test_client_id_can_be_saved_for_packaged_apps(monkeypatch, tmp_path) -> None
 
     assert saved_path == config_path
     assert config_path.read_text(encoding="utf-8") == "SPOTIPY_CLIENT_ID=client-id\n"
-    assert config_path.stat().st_mode & 0o777 == 0o600
+    if os.name != "nt":
+        assert config_path.stat().st_mode & 0o777 == 0o600
     assert loaded_client_id == "client-id"
 
 

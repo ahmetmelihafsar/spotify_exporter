@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 
 from spotify_exporter.archive import ArchiveStore
 from spotify_exporter.insights import ArchiveInsights, generate_archive_reports
@@ -118,7 +119,7 @@ def test_generate_archive_reports_writes_json_and_standalone_html(tmp_path) -> N
         ["liked_songs"],
     )
 
-    assert {path.rsplit("/", 1)[-1] for path in reports} == {
+    assert {Path(path).name for path in reports} == {
         "insights.json",
         "changes.json",
         "insights.html",

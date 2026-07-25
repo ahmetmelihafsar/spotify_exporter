@@ -14,7 +14,12 @@ concurrency:
 
 jobs:
   quality:
-    runs-on: ubuntu-latest
+    name: Quality (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     env:
       QT_QPA_PLATFORM: offscreen
 
@@ -29,6 +34,7 @@ jobs:
           python-version: "3.12"
 
       - name: Install Qt runtime library
+        if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install --no-install-recommends -y libegl1
 
       - name: Install locked dependencies
@@ -38,10 +44,13 @@ jobs:
         run: uv run pytest -q
 
       - name: Run pre-commit checks
+        if: runner.os == 'Linux'
         run: uv run pre-commit run --all-files
 
       - name: Run Mypy
+        if: runner.os == 'Linux'
         run: uv run mypy src/
 
       - name: Build distribution
+        if: runner.os == 'Linux'
         run: uv build
