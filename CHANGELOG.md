@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Fixed a reproducible macOS accessibility crash in Changes by replacing the dynamic
+  nested tree with a flat screen-reader-friendly table and loading comparisons only
+  after an export run is explicitly selected.
+
 ## 0.4.0 - 2026-07-25
 
 - Expanded the screenshot-led desktop tutorial and README preview with deterministic,

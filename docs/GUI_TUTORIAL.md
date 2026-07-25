@@ -133,8 +133,10 @@ Record details are never copied into the Activity log.
 ![Changes workspace with export runs and per-dataset additions, removals, updates, and rank movement](screenshots/07-insights-changes.png)
 
 Use **Changes** to select completed or partial export runs and compare each dataset with
-its preceding snapshot. The tree shows complete added, removed, updated, and rank-move
-counts while bounding very large detail lists. Recent plays are explicitly append-only:
+its preceding snapshot. Select a run after the history list finishes loading; this keeps
+screen-reader navigation stable before the comparison begins. The flat table shows
+complete added, removed, updated, and rank-move counts while bounding very large detail
+lists. Recent plays are explicitly append-only:
 earlier observed plays remain in the archive and later exports add newly observed plays.
 
 All three destinations read SQLite in read-only mode. They do not upload the archive or

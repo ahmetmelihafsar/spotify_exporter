@@ -302,10 +302,7 @@ def test_gui_export_history_paginates_and_explains_typed_changes(app, qtbot, tmp
     qtbot.waitUntil(lambda: app.insights_workspace.overview_worker is None)
     history = app.insights_workspace.changes_page
     app.insights_workspace.section_tabs.setCurrentWidget(history)
-    qtbot.waitUntil(
-        lambda: app.insights_workspace.run_worker is None
-        and app.insights_workspace.changes_worker is None
-    )
+    qtbot.waitUntil(lambda: app.insights_workspace.run_worker is None)
 
     assert history.current_page is not None
     assert history.current_page.total == 26
@@ -313,21 +310,37 @@ def test_gui_export_history_paginates_and_explains_typed_changes(app, qtbot, tmp
     assert history.run_table.item(0, 1).text() == "Partial"
     assert history.run_status.text() == "1–25 of 26 runs"
     assert history.next_button.isEnabled()
-    datasets = {
-        history.change_tree.topLevelItem(index).text(0): history.change_tree.topLevelItem(index)
-        for index in range(history.change_tree.topLevelItemCount())
+    assert history.change_table.rowCount() == 0
+    assert "Select an export run" in history.changes_status.text()
+
+    history.run_table.setCurrentCell(0, 0)
+    qtbot.waitUntil(lambda: app.insights_workspace.changes_worker is None)
+    dataset_rows = {
+        history.change_table.item(row, 0).text(): row
+        for row in range(history.change_table.rowCount())
+        if not history.change_table.item(row, 0).text().startswith("  ")
     }
-    assert "1 added · 1 removed · 1 updated" in datasets["Liked Songs"].text(1)
-    assert "1 rank moves" in datasets["Top Tracks Medium Term"].text(1)
-    assert "1 added · 0 removed" in datasets["Recently Played (append-only)"].text(1)
-    assert "append-only" in history.append_only_note.text().lower()
-    updated_item = next(
-        datasets["Liked Songs"].child(index)
-        for index in range(datasets["Liked Songs"].childCount())
-        if datasets["Liked Songs"].child(index).text(1) == "Updated"
+    assert (
+        "1 added · 1 removed · 1 updated"
+        in history.change_table.item(dataset_rows["Liked Songs"], 1).text()
     )
-    assert 'name="Original"' in updated_item.text(2)
-    assert 'name="Updated"' in updated_item.text(3)
+    assert (
+        "1 rank moves"
+        in history.change_table.item(dataset_rows["Top Tracks Medium Term"], 1).text()
+    )
+    assert (
+        "1 added · 0 removed"
+        in history.change_table.item(dataset_rows["Recently Played (append-only)"], 1).text()
+    )
+    assert "append-only" in history.append_only_note.text().lower()
+    updated_row = next(
+        row
+        for row in range(history.change_table.rowCount())
+        if history.change_table.item(row, 1).text() == "Updated"
+    )
+    assert 'name="Original"' in history.change_table.item(updated_row, 2).text()
+    assert 'name="Updated"' in history.change_table.item(updated_row, 3).text()
+    assert "Liked Songs: 1 added" in history.change_table.accessibleDescription()
 
     qtbot.mouseClick(history.next_button, Qt.MouseButton.LeftButton)
     qtbot.waitUntil(
@@ -392,9 +405,9 @@ def test_gui_insight_panels_keep_focus_order_and_minimum_layout(app, qtbot):
     app.insights_workspace.section_tabs.setCurrentWidget(history)
     qtbot.wait(1)
     _assert_vertical_order(history.append_only_note, history.run_table, app)
-    _assert_vertical_order(history.run_table, history.change_tree, app)
+    _assert_vertical_order(history.run_table, history.change_table, app)
     assert history.run_table.accessibleName() == "Local export run history"
-    assert history.change_tree.accessibleName() == "Changes in selected export run"
+    assert history.change_table.accessibleName() == "Changes in selected export run"
 
 
 def test_gui_close_shuts_down_insight_workers(app):

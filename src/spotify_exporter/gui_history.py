@@ -14,8 +14,6 @@ from PySide6.QtWidgets import (
     QSplitter,
     QTableWidget,
     QTableWidgetItem,
-    QTreeWidget,
-    QTreeWidgetItem,
     QVBoxLayout,
     QWidget,
 )
@@ -105,17 +103,23 @@ class ExportHistoryPanel(QWidget):
         self.changes_status = QLabel("Select an export run to inspect its changes.")
         self.changes_status.setObjectName("mutedText")
         self.changes_status.setWordWrap(True)
-        self.change_tree = QTreeWidget()
-        self.change_tree.setHeaderLabels(("Dataset or item", "Change", "Before", "After"))
-        self.change_tree.header().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        for column in range(1, 4):
-            self.change_tree.header().setSectionResizeMode(
-                column, QHeaderView.ResizeMode.ResizeToContents
-            )
-        self.change_tree.setAlternatingRowColors(True)
+        self.change_table = QTableWidget(0, 4)
+        self.change_table.setHorizontalHeaderLabels(
+            ("Dataset or item", "Change", "Before", "After")
+        )
+        change_header = self.change_table.horizontalHeader()
+        change_header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        change_header.setSectionResizeMode(1, QHeaderView.ResizeMode.Interactive)
+        change_header.resizeSection(1, 240)
+        change_header.setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
+        change_header.setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
+        self.change_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.change_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.change_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.change_table.setAlternatingRowColors(True)
         changes_layout.addWidget(changes_label)
         changes_layout.addWidget(self.changes_status)
-        changes_layout.addWidget(self.change_tree)
+        changes_layout.addWidget(self.change_table)
         splitter.addWidget(changes_widget)
         splitter.setSizes((240, 260))
         layout.addWidget(splitter, 1)
@@ -126,12 +130,15 @@ class ExportHistoryPanel(QWidget):
         )
         self.run_status.setAccessibleName("Export run result count")
         self.changes_status.setAccessibleName("Selected run change status")
-        self.change_tree.setAccessibleName("Changes in selected export run")
+        self.change_table.setAccessibleName("Changes in selected export run")
+        self.change_table.setAccessibleDescription(
+            "Select an export run to inspect its local changes."
+        )
         focus_order = (
             self.run_table,
             self.previous_button,
             self.next_button,
-            self.change_tree,
+            self.change_table,
         )
         for widget in focus_order:
             widget.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
@@ -186,12 +193,15 @@ class ExportHistoryPanel(QWidget):
         else:
             self.run_status.setText("No export runs in this archive.")
             self.changes_status.setText("Run an export to create change history.")
-            self.change_tree.clear()
+            self._clear_changes("No export runs are available.")
         self.run_table.setEnabled(True)
         self.previous_button.setEnabled(page.offset > 0)
         self.next_button.setEnabled(page.has_next)
         if page.items:
-            self.run_table.setCurrentCell(0, 0)
+            self.changes_status.setText("Select an export run to inspect its changes.")
+            self._clear_changes(
+                "Export history is ready. Select one run to inspect its local changes."
+            )
 
     def set_changes_loading(self) -> None:
         """Announce change loading and hold run selection stable."""
@@ -199,14 +209,16 @@ class ExportHistoryPanel(QWidget):
         self.previous_button.setEnabled(False)
         self.next_button.setEnabled(False)
         self.changes_status.setText("Comparing local run snapshots…")
-        self.change_tree.clear()
+        self.change_table.setAccessibleDescription(
+            "Comparing the selected local export run. Existing rows remain readable."
+        )
 
     def set_changes(self, changes: RunChanges) -> None:
         """Render bounded visible details for all typed dataset comparisons."""
-        self.change_tree.clear()
+        rows: list[tuple[str, str, str, str]] = []
         for dataset in changes.datasets:
-            self.change_tree.addTopLevelItem(_dataset_change_item(dataset))
-        self.change_tree.expandAll()
+            rows.extend(_dataset_change_rows(dataset))
+        self._replace_change_rows(rows)
         self.changes_status.setText(
             f"{changes.run_status.title()} run · {_display_timestamp(changes.run_started_at)}"
         )
@@ -214,6 +226,7 @@ class ExportHistoryPanel(QWidget):
             self.changes_status.setText(
                 f"{changes.run_status.title()} run · No dataset snapshots were retained."
             )
+        self.change_table.setAccessibleDescription(_changes_description(changes))
         self._restore_run_controls()
 
     def set_run_error(self, message: str) -> None:
@@ -228,7 +241,7 @@ class ExportHistoryPanel(QWidget):
 
     def set_changes_error(self, message: str) -> None:
         """Show a selected-run comparison error."""
-        self.change_tree.clear()
+        self._clear_changes(f"Could not compare this run: {message}")
         self.changes_status.setText(f"Could not compare this run: {message}")
         self._restore_run_controls()
 
@@ -237,7 +250,7 @@ class ExportHistoryPanel(QWidget):
         self.current_page = None
         self.run_items = ()
         self.run_table.setRowCount(0)
-        self.change_tree.clear()
+        self._clear_changes(message)
         self.run_status.setText(message)
         self.changes_status.setText("Select an export run to inspect its changes.")
         self.previous_button.setEnabled(False)
@@ -266,9 +279,37 @@ class ExportHistoryPanel(QWidget):
             self.previous_button.setEnabled(self.current_page.offset > 0)
             self.next_button.setEnabled(self.current_page.has_next)
 
+    def _replace_change_rows(self, rows: list[tuple[str, str, str, str]]) -> None:
+        """Replace flat change rows without exposing nested native AX children."""
+        self.change_table.setUpdatesEnabled(False)
+        self.change_table.blockSignals(True)
+        try:
+            self.change_table.clearContents()
+            self.change_table.setRowCount(len(rows))
+            for row, values in enumerate(rows):
+                is_dataset_summary = not values[0].startswith("  ")
+                for column, value in enumerate(values):
+                    cell = QTableWidgetItem(value)
+                    cell.setToolTip(value)
+                    if is_dataset_summary:
+                        font = cell.font()
+                        font.setBold(True)
+                        cell.setFont(font)
+                    self.change_table.setItem(row, column, cell)
+        finally:
+            self.change_table.blockSignals(False)
+            self.change_table.setUpdatesEnabled(True)
+        self.change_table.clearSelection()
+        self.change_table.setCurrentCell(-1, -1)
 
-def _dataset_change_item(changes: DatasetChanges) -> QTreeWidgetItem:
-    """Build one dataset summary and bounded detail children."""
+    def _clear_changes(self, description: str) -> None:
+        """Clear flat change rows and retain an actionable AX description."""
+        self.change_table.setRowCount(0)
+        self.change_table.setAccessibleDescription(description)
+
+
+def _dataset_change_rows(changes: DatasetChanges) -> list[tuple[str, str, str, str]]:
+    """Build flat dataset summary and bounded detail rows."""
     summary = (
         f"{changes.added_count} added · {changes.removed_count} removed · "
         f"{changes.updated_count} updated · {changes.ranking_change_count} rank moves"
@@ -276,43 +317,42 @@ def _dataset_change_item(changes: DatasetChanges) -> QTreeWidgetItem:
     dataset_name = _display_dataset(changes.dataset)
     if changes.dataset == "recently_played":
         dataset_name += " (append-only)"
-    parent = QTreeWidgetItem((dataset_name, summary, "", ""))
-    _add_record_children(parent, changes.added, "Added", changes.added_count)
-    _add_record_children(parent, changes.removed, "Removed", changes.removed_count)
-    _add_updated_children(parent, changes.updated, changes.updated_count)
+    rows = [(dataset_name, summary, "", "")]
+    _add_record_rows(rows, changes.added, "Added", changes.added_count)
+    _add_record_rows(rows, changes.removed, "Removed", changes.removed_count)
+    _add_updated_rows(rows, changes.updated, changes.updated_count)
     for movement in changes.ranking_changes[:MAX_VISIBLE_CHANGES]:
         name = movement.name or movement.item_id or "Unknown item"
-        child = QTreeWidgetItem(
+        rows.append(
             (
-                name,
+                f"  {name}",
                 "Rank movement",
                 _display_rank(movement.before),
                 _display_rank(movement.after),
             )
         )
-        parent.addChild(child)
     hidden = max(changes.ranking_change_count - len(changes.ranking_changes), 0)
     if hidden:
-        parent.addChild(QTreeWidgetItem((f"{hidden} more rank movements", "Use reports", "", "")))
-    return parent
+        rows.append((f"  {hidden} more rank movements", "Use reports", "", ""))
+    return rows
 
 
-def _add_record_children(
-    parent: QTreeWidgetItem,
+def _add_record_rows(
+    rows: list[tuple[str, str, str, str]],
     records: tuple[dict[str, Any], ...],
     kind: str,
     total_count: int,
 ) -> None:
     """Add a bounded set of named record changes."""
     for record in records[:MAX_VISIBLE_CHANGES]:
-        parent.addChild(QTreeWidgetItem((_record_name(record), kind, "", "")))
+        rows.append((f"  {_record_name(record)}", kind, "", ""))
     hidden = max(total_count - len(records), 0)
     if hidden:
-        parent.addChild(QTreeWidgetItem((f"{hidden} more {kind.lower()}", "Use Browse", "", "")))
+        rows.append((f"  {hidden} more {kind.lower()}", "Use Browse", "", ""))
 
 
-def _add_updated_children(
-    parent: QTreeWidgetItem,
+def _add_updated_rows(
+    rows: list[tuple[str, str, str, str]],
     records: tuple[dict[str, Any], ...],
     total_count: int,
 ) -> None:
@@ -330,13 +370,25 @@ def _add_updated_children(
             before,
             cast(object, after),
         )
-        child = QTreeWidgetItem((name, "Updated", before_values, after_values))
-        child.setToolTip(2, before_values)
-        child.setToolTip(3, after_values)
-        parent.addChild(child)
+        rows.append((f"  {name}", "Updated", before_values, after_values))
     hidden = max(total_count - len(records), 0)
     if hidden:
-        parent.addChild(QTreeWidgetItem((f"{hidden} more updates", "Use Browse", "", "")))
+        rows.append((f"  {hidden} more updates", "Use Browse", "", ""))
+
+
+def _changes_description(changes: RunChanges) -> str:
+    """Summarize loaded comparisons for screen readers."""
+    if not changes.datasets:
+        return "The selected export run retained no dataset snapshots."
+    summaries = [
+        (
+            f"{_display_dataset(dataset.dataset)}: {dataset.added_count} added, "
+            f"{dataset.removed_count} removed, {dataset.updated_count} updated, "
+            f"{dataset.ranking_change_count} rank movements"
+        )
+        for dataset in changes.datasets
+    ]
+    return "Changes in selected export run. " + "; ".join(summaries)
 
 
 def _record_name(record: dict[str, Any]) -> str:

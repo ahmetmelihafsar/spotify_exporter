@@ -76,9 +76,14 @@ def main() -> None:
         window.insights_workspace.section_tabs.setCurrentWidget(history)
         _wait_for(
             application,
-            lambda: window.insights_workspace.run_worker is None
-            and window.insights_workspace.changes_worker is None,
+            lambda: window.insights_workspace.run_worker is None,
         )
+        if history.run_table.rowCount():
+            history.run_table.setCurrentCell(0, 0)
+            _wait_for(
+                application,
+                lambda: window.insights_workspace.changes_worker is None,
+            )
         _capture(application, window, "07-insights-changes.png")
     finally:
         window.close()
