@@ -5,6 +5,15 @@
 - Fixed a reproducible macOS accessibility crash in Changes by replacing the dynamic
   nested tree with a flat screen-reader-friendly table and loading comparisons only
   after an export run is explicitly selected.
+- Clarified Overview accuracy with the exact observed play window, Spotify's
+  50-event Recently Played request limit, the separate Top Items time range, and an
+  explicit note that collection counts can overlap.
+- Reworked Browse around user-facing collections and items, added item-type and
+  Spotify-link filters, replaced raw JSON with readable details, and added a validated
+  **Open in Spotify** action.
+- Removed Overview's horizontal page overflow with a compact responsive hour grid and
+  explicit no-horizontal-scroll behavior, while clarifying rank semantics in Browse
+  and Changes.
 
 ## 0.4.0 - 2026-07-25
 

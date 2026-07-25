@@ -56,7 +56,14 @@ def test_insights_compare_snapshots_and_treat_recent_plays_as_append_only(tmp_pa
         archive,
         second_run,
         "liked_songs",
-        [{"id": "one", "name": "Updated"}, {"id": "new", "name": "New"}],
+        [
+            {
+                "id": "one",
+                "name": "Updated",
+                "url": "https://open.spotify.com/track/one",
+            },
+            {"id": "new", "name": "New"},
+        ],
     )
     _capture(
         archive,
@@ -96,6 +103,8 @@ def test_insights_compare_snapshots_and_treat_recent_plays_as_append_only(tmp_pa
         limit=1,
     )
     bounded_page = insights.record_page(limit=999, offset=-10)
+    linked_tracks = insights.record_page(kind="track", link="available")
+    playlists = insights.record_page(kind="playlist")
     run_page = insights.run_page(limit=1)
     typed_changes = insights.run_changes(second_run)
     insights.close()
@@ -113,8 +122,12 @@ def test_insights_compare_snapshots_and_treat_recent_plays_as_append_only(tmp_pa
     assert summary["listening"]["unique_tracks"] == 1
     assert summary["listening"]["repeat_ratio"] == 0.5
     assert summary["listening"]["estimated_listening_hours"] == 2.0
+    assert summary["listening"]["first_played_at"] == "2026-07-25T10:00:00Z"
+    assert summary["listening"]["latest_played_at"] == "2026-07-25T11:00:00Z"
     assert search_results[0]["record"]["name"] == "Updated"
     assert overview.listening.total_plays == 2
+    assert overview.listening.first_played_at == "2026-07-25T10:00:00Z"
+    assert overview.listening.latest_played_at == "2026-07-25T11:00:00Z"
     assert len(overview.listening.plays_by_hour) == 24
     assert [bucket.label for bucket in overview.listening.plays_by_weekday] == [
         "Monday",
@@ -130,6 +143,9 @@ def test_insights_compare_snapshots_and_treat_recent_plays_as_append_only(tmp_pa
     assert "liked_songs" in record_page.datasets
     assert bounded_page.limit == 200
     assert bounded_page.offset == 0
+    assert linked_tracks.total == 1
+    assert linked_tracks.items[0].record["name"] == "Updated"
+    assert playlists.total == 0
     assert run_page.total == 2
     assert run_page.items[0].run_id == second_run
     assert run_page.has_next
@@ -183,6 +199,7 @@ def test_generate_archive_reports_writes_json_and_standalone_html(tmp_path) -> N
     html = (output_directory / "insights.html").read_text()
     assert "<!doctype html>" in html
     assert "Spotify Exporter Insights" in html
+    assert "not a complete multi-month listening history" not in html
 
 
 def test_typed_changes_keep_complete_counts_but_bound_details(tmp_path) -> None:

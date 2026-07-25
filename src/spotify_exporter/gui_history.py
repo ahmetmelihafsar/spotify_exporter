@@ -48,7 +48,9 @@ class ExportHistoryPanel(QWidget):
 
         self.append_only_note = QLabel(
             "Recent plays are append-only: earlier plays stay in the archive, "
-            "and later exports add newly observed plays."
+            "and later exports add newly observed plays. Rank is an item's 1-based "
+            "position in Spotify Top Tracks or Top Artists for that export's selected "
+            "time range—not its global popularity."
         )
         self.append_only_note.setObjectName("insightsNote")
         self.append_only_note.setWordWrap(True)
@@ -64,7 +66,7 @@ class ExportHistoryPanel(QWidget):
         history_layout.addWidget(history_label)
         self.run_table = QTableWidget(0, 4)
         self.run_table.setHorizontalHeaderLabels(
-            ("Started", "Status", "Datasets", "Output directory")
+            ("Started", "Status", "Collections", "Output directory")
         )
         self.run_table.horizontalHeader().setSectionResizeMode(
             0, QHeaderView.ResizeMode.ResizeToContents
@@ -105,7 +107,7 @@ class ExportHistoryPanel(QWidget):
         self.changes_status.setWordWrap(True)
         self.change_table = QTableWidget(0, 4)
         self.change_table.setHorizontalHeaderLabels(
-            ("Dataset or item", "Change", "Before", "After")
+            ("Collection or item", "Change", "Before value / rank", "After value / rank")
         )
         change_header = self.change_table.horizontalHeader()
         change_header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
@@ -178,7 +180,7 @@ class ExportHistoryPanel(QWidget):
             values = (
                 _display_timestamp(run.started_at),
                 run.status.title(),
-                ", ".join(_display_dataset(item) for item in run.datasets) or "No datasets",
+                ", ".join(_display_dataset(item) for item in run.datasets) or "No collections",
                 run.output_directory or "—",
             )
             for column, value in enumerate(values):
@@ -224,7 +226,7 @@ class ExportHistoryPanel(QWidget):
         )
         if not changes.datasets:
             self.changes_status.setText(
-                f"{changes.run_status.title()} run · No dataset snapshots were retained."
+                f"{changes.run_status.title()} run · No collection snapshots were retained."
             )
         self.change_table.setAccessibleDescription(_changes_description(changes))
         self._restore_run_controls()
@@ -364,7 +366,7 @@ def _add_updated_rows(
         name = (
             _record_name(cast(dict[str, Any], current))
             if isinstance(current, dict)
-            else "Updated record"
+            else "Updated item"
         )
         before_values, after_values = _updated_values(
             before,
@@ -379,7 +381,7 @@ def _add_updated_rows(
 def _changes_description(changes: RunChanges) -> str:
     """Summarize loaded comparisons for screen readers."""
     if not changes.datasets:
-        return "The selected export run retained no dataset snapshots."
+        return "The selected export run retained no collection snapshots."
     summaries = [
         (
             f"{_display_dataset(dataset.dataset)}: {dataset.added_count} added, "
@@ -401,7 +403,7 @@ def _record_name(record: dict[str, Any]) -> str:
         value = record.get(key)
         if isinstance(value, str) and value.strip():
             return value.strip()
-    return "Unnamed record"
+    return "Unnamed item"
 
 
 def _updated_values(before: object, after: object) -> tuple[str, str]:

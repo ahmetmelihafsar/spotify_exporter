@@ -19,6 +19,8 @@ def listening_summary(connection: sqlite3.Connection) -> dict[str, Any]:
         """
         SELECT
             COUNT(*) AS total_plays,
+            MIN(json_extract(record_json, '$.played_at')) AS first_played_at,
+            MAX(json_extract(record_json, '$.played_at')) AS latest_played_at,
             COUNT(
                 DISTINCT COALESCE(
                     NULLIF(json_extract(record_json, '$.track_id'), ''),
@@ -145,6 +147,16 @@ def listening_summary(connection: sqlite3.Connection) -> dict[str, Any]:
     return {
         "total_plays": int(statistics["total_plays"]),
         "unique_tracks": int(statistics["unique_tracks"]),
+        "first_played_at": (
+            str(statistics["first_played_at"])
+            if statistics["first_played_at"] is not None
+            else None
+        ),
+        "latest_played_at": (
+            str(statistics["latest_played_at"])
+            if statistics["latest_played_at"] is not None
+            else None
+        ),
         "total_duration_ms": int(statistics["total_duration_ms"]),
         "top_tracks": top_tracks,
         "top_artists": top_artists,

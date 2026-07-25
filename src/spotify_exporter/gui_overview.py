@@ -1,6 +1,7 @@
 """Accessible Qt widgets for the local listening overview."""
 
 from collections.abc import Sequence
+from datetime import datetime
 from typing import cast
 
 from PySide6.QtCore import Qt
@@ -8,17 +9,22 @@ from PySide6.QtWidgets import (
     QFrame,
     QGridLayout,
     QGroupBox,
-    QHBoxLayout,
     QLabel,
     QLayout,
     QProgressBar,
     QScrollArea,
+    QSizePolicy,
     QStackedWidget,
     QVBoxLayout,
     QWidget,
 )
 
-from spotify_exporter.insight_models import ArchiveOverview, RankedPlay, TimeBucket
+from spotify_exporter.insight_models import (
+    ArchiveOverview,
+    ListeningOverview,
+    RankedPlay,
+    TimeBucket,
+)
 
 
 class MetricCard(QFrame):
@@ -91,14 +97,16 @@ class RankedList(QGroupBox):
 class BucketChart(QGroupBox):
     """Native vertical-bar chart with a complete visible text equivalent."""
 
-    def __init__(self, title: str) -> None:
+    def __init__(self, title: str, *, columns: int) -> None:
         """Create a chart panel that remains meaningful without color."""
         super().__init__(title)
+        self.columns = columns
         layout = QVBoxLayout(self)
         self.bars_widget = QWidget()
-        self.bars = QHBoxLayout(self.bars_widget)
+        self.bars = QGridLayout(self.bars_widget)
         self.bars.setContentsMargins(0, 4, 0, 0)
-        self.bars.setSpacing(3)
+        self.bars.setHorizontalSpacing(3)
+        self.bars.setVerticalSpacing(8)
         layout.addWidget(self.bars_widget)
         self.values_label = QLabel("No listening history yet.")
         self.values_label.setObjectName("chartValues")
@@ -111,25 +119,40 @@ class BucketChart(QGroupBox):
         _clear_layout(self.bars)
         maximum = max((bucket.plays for bucket in buckets), default=0)
         descriptions: list[str] = []
-        for bucket in buckets:
+        for index, bucket in enumerate(buckets):
             unit = "play" if bucket.plays == 1 else "plays"
-            column = QVBoxLayout()
+            column_widget = QWidget()
+            column = QVBoxLayout(column_widget)
+            column.setContentsMargins(0, 0, 0, 0)
+            column.setSpacing(3)
             bar = QProgressBar()
             bar.setOrientation(Qt.Orientation.Vertical)
             bar.setRange(0, max(maximum, 1))
             bar.setValue(bucket.plays)
             bar.setTextVisible(False)
             bar.setMinimumHeight(74)
+            bar.setMinimumWidth(8)
+            bar.setMaximumWidth(28)
             bar.setAccessibleName(bucket.label)
             bar.setAccessibleDescription(f"{bucket.plays} {unit}")
             bar.setToolTip(f"{bucket.label}: {bucket.plays} {unit}")
             short_label = bucket.label[:2] if ":00" in bucket.label else bucket.label[:3]
             label = QLabel(short_label)
             label.setAlignment(Qt.AlignmentFlag.AlignHCenter)
+            label.setMinimumWidth(0)
+            label.setSizePolicy(
+                QSizePolicy.Policy.Ignored,
+                QSizePolicy.Policy.Preferred,
+            )
             label.setToolTip(bucket.label)
             column.addWidget(bar, 1, Qt.AlignmentFlag.AlignHCenter)
             column.addWidget(label)
-            self.bars.addLayout(column, 1)
+            self.bars.addWidget(
+                column_widget,
+                index // self.columns,
+                index % self.columns,
+            )
+            self.bars.setColumnStretch(index % self.columns, 1)
             descriptions.append(f"{bucket.label}: {bucket.plays}")
 
         text = " · ".join(descriptions) if descriptions else "No listening history yet."
@@ -165,17 +188,24 @@ class OverviewPanel(QWidget):
 
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         scroll.setAccessibleName("Listening overview")
         content = QWidget()
+        content.setMinimumWidth(0)
+        content.setSizePolicy(
+            QSizePolicy.Policy.Ignored,
+            QSizePolicy.Policy.Preferred,
+        )
         content_layout = QVBoxLayout(content)
+        content_layout.setContentsMargins(8, 10, 8, 8)
         content_layout.setSpacing(12)
 
         metrics = QGridLayout()
         metrics.setSpacing(8)
-        self.total_plays = MetricCard("Total archived plays")
+        self.total_plays = MetricCard("Observed plays")
         self.unique_tracks = MetricCard("Unique tracks")
-        self.listening_hours = MetricCard("Estimated listening hours")
+        self.listening_hours = MetricCard("Estimated hours in observed plays")
         self.repeat_ratio = MetricCard("Repeat ratio")
         metrics.addWidget(self.total_plays, 0, 0)
         metrics.addWidget(self.unique_tracks, 0, 1)
@@ -183,20 +213,37 @@ class OverviewPanel(QWidget):
         metrics.addWidget(self.repeat_ratio, 1, 1)
         content_layout.addLayout(metrics)
 
-        rankings = QHBoxLayout()
+        self.coverage_note = QLabel()
+        self.coverage_note.setObjectName("insightsNote")
+        self.coverage_note.setWordWrap(True)
+        self.coverage_note.setAccessibleName("Listening data coverage")
+        content_layout.addWidget(self.coverage_note)
+
+        rankings = QGridLayout()
         rankings.setSpacing(8)
-        self.top_tracks = RankedList("Top tracks")
-        self.top_artists = RankedList("Top artists")
-        rankings.addWidget(self.top_tracks, 1)
-        rankings.addWidget(self.top_artists, 1)
+        self.top_tracks = RankedList("Top tracks in observed plays")
+        self.top_artists = RankedList("Top artists in observed plays")
+        rankings.addWidget(self.top_tracks, 0, 0)
+        rankings.addWidget(self.top_artists, 0, 1)
+        rankings.setColumnStretch(0, 1)
+        rankings.setColumnStretch(1, 1)
         content_layout.addLayout(rankings)
 
-        self.hour_chart = BucketChart("Plays by local hour")
-        self.weekday_chart = BucketChart("Plays by weekday")
+        self.hour_chart = BucketChart("Observed plays by local hour", columns=12)
+        self.weekday_chart = BucketChart("Observed plays by weekday", columns=7)
         content_layout.addWidget(self.hour_chart)
         content_layout.addWidget(self.weekday_chart)
 
-        self.dataset_counts = RankedList("Archive records by dataset")
+        self.dataset_note = QLabel(
+            "Collection counts can overlap: the same Spotify item may appear in "
+            "Liked Songs, Playlist Tracks, and Top Tracks. These totals count items "
+            "separately within each collection, not unique songs."
+        )
+        self.dataset_note.setObjectName("insightsNote")
+        self.dataset_note.setWordWrap(True)
+        self.dataset_note.setAccessibleName("Archive collection count explanation")
+        content_layout.addWidget(self.dataset_note)
+        self.dataset_counts = RankedList("Archive items by collection")
         content_layout.addWidget(self.dataset_counts)
         self.generated_at = QLabel()
         self.generated_at.setObjectName("mutedText")
@@ -218,6 +265,8 @@ class OverviewPanel(QWidget):
         self.unique_tracks.set_value(f"{listening.unique_tracks:,}")
         self.listening_hours.set_value(f"{listening.estimated_listening_hours:,.2f}")
         self.repeat_ratio.set_value(f"{listening.repeat_ratio:.0%}")
+        self.coverage_note.setText(_coverage_text(listening))
+        self.coverage_note.setAccessibleDescription(self.coverage_note.text())
         self.top_tracks.set_items(listening.top_tracks)
         self.top_artists.set_items(listening.top_artists)
         self.hour_chart.set_buckets(listening.plays_by_hour)
@@ -226,13 +275,39 @@ class OverviewPanel(QWidget):
             RankedPlay(name=item.dataset.replace("_", " ").title(), plays=item.records)
             for item in overview.dataset_counts
         )
-        self.dataset_counts.set_items(dataset_items, unit="records")
+        self.dataset_counts.set_items(dataset_items, unit="items")
         self.generated_at.setText(f"Calculated locally · {overview.generated_at}")
         self.setAccessibleName(
             f"Listening overview, {listening.total_plays} plays, "
             f"{listening.unique_tracks} unique tracks"
         )
         self.stack.setCurrentWidget(self.content_page)
+
+
+def _coverage_text(listening: ListeningOverview) -> str:
+    """Describe the exact observed range and Spotify API sampling limit."""
+    first = listening.first_played_at
+    latest = listening.latest_played_at
+    total = listening.total_plays
+    if first is None or latest is None or total == 0:
+        return "No Spotify Recently Played events have been observed yet."
+    return (
+        f"Based on {total:,} play events observed from "
+        f"{_display_local_timestamp(first)} to {_display_local_timestamp(latest)}. "
+        "This is not a complete multi-month listening history: Spotify Recently "
+        "Played returns at most 50 events per request, and later exports append newly "
+        "observed plays. The Export time range applies to Spotify Top Tracks and Top "
+        "Artists—not to this overview."
+    )
+
+
+def _display_local_timestamp(value: str) -> str:
+    """Render one Spotify timestamp in the user's local time zone."""
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00")).astimezone()
+    except ValueError:
+        return value
+    return parsed.strftime("%b %d, %Y %H:%M")
 
 
 def _clear_layout(layout: QLayout) -> None:

@@ -4,6 +4,17 @@ from dataclasses import dataclass
 from typing import Any, Literal
 
 RecordSort = Literal["newest", "oldest", "dataset"]
+RecordKind = Literal[
+    "track",
+    "artist",
+    "album",
+    "playlist",
+    "show",
+    "episode",
+    "audiobook",
+    "other",
+]
+LinkFilter = Literal["any", "available", "missing"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -36,6 +47,8 @@ class ListeningOverview:
 
     total_plays: int
     unique_tracks: int
+    first_played_at: str | None
+    latest_played_at: str | None
     repeat_ratio: float
     estimated_listening_hours: float
     top_tracks: tuple[RankedPlay, ...]

@@ -133,7 +133,7 @@ class InsightsWorkspace(QWidget):
         self.overview_page.set_message(
             "Your overview will appear after an export builds local history."
         )
-        self.browse_page.clear("Run an export with Local Insights enabled to browse records.")
+        self.browse_page.clear("Run an export with Local Insights enabled to browse items.")
         self.changes_page.clear(
             "Run an export with Local Insights enabled to inspect change history."
         )
@@ -238,7 +238,7 @@ class InsightsWorkspace(QWidget):
     def _show_record_page(self, result: object) -> None:
         """Render a typed browser page returned by the core."""
         if not isinstance(result, ArchiveRecordPage):
-            self.browse_page.set_error("The archive returned an unexpected record page.")
+            self.browse_page.set_error("The archive returned an unexpected item page.")
             return
         self.browse_page.set_page(result)
 

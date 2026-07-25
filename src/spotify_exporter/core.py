@@ -26,6 +26,8 @@ from spotify_exporter.insight_models import (
     ArchiveOverview,
     ArchiveRecordPage,
     ExportRunPage,
+    LinkFilter,
+    RecordKind,
     RecordSort,
     RunChanges,
 )
@@ -98,6 +100,8 @@ class SpotifyExporterCore:
         *,
         query: str = "",
         dataset: str | None = None,
+        kind: RecordKind | None = None,
+        link: LinkFilter = "any",
         limit: int = 50,
         offset: int = 0,
         sort: RecordSort = "newest",
@@ -107,6 +111,8 @@ class SpotifyExporterCore:
             return insights.record_page(
                 query=query,
                 dataset=dataset,
+                kind=kind,
+                link=link,
                 limit=limit,
                 offset=offset,
                 sort=sort,

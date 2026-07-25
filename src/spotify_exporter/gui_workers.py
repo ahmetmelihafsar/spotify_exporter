@@ -7,7 +7,7 @@ from loguru import logger
 from PySide6.QtCore import QThread, Signal
 
 from spotify_exporter.core import SpotifyExporterCore
-from spotify_exporter.insight_models import RecordSort
+from spotify_exporter.insight_models import LinkFilter, RecordKind, RecordSort
 
 
 @dataclass(frozen=True, slots=True)
@@ -16,6 +16,8 @@ class RecordPageRequest:
 
     query: str = ""
     dataset: str | None = None
+    kind: RecordKind | None = None
+    link: LinkFilter = "any"
     limit: int = 25
     offset: int = 0
     sort: RecordSort = "newest"
@@ -80,6 +82,8 @@ class RecordPageWorker(QThread):
                 str(self.archive_path),
                 query=self.request.query,
                 dataset=self.request.dataset,
+                kind=self.request.kind,
+                link=self.request.link,
                 limit=self.request.limit,
                 offset=self.request.offset,
                 sort=self.request.sort,

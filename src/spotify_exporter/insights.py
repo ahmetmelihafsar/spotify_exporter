@@ -18,8 +18,10 @@ from spotify_exporter.insight_models import (
     DatasetCount,
     ExportRunItem,
     ExportRunPage,
+    LinkFilter,
     ListeningOverview,
     RankedPlay,
+    RecordKind,
     RecordSort,
     RunChanges,
     TimeBucket,
@@ -35,6 +37,29 @@ APPEND_ONLY_DATASETS = frozenset({"recently_played"})
 WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 MAX_PAGE_SIZE = 200
 MAX_CHANGE_DETAILS = 100
+RECORD_KINDS = frozenset(
+    {"track", "artist", "album", "playlist", "show", "episode", "audiobook", "other"}
+)
+RECORD_KIND_SQL = """
+CASE
+    WHEN dataset IN ('liked_songs', 'playlist_tracks', 'recently_played')
+         OR dataset LIKE 'top_tracks_%' THEN 'track'
+    WHEN dataset = 'followed_artists' OR dataset LIKE 'top_artists_%' THEN 'artist'
+    WHEN dataset = 'saved_albums' THEN 'album'
+    WHEN dataset = 'playlists' THEN 'playlist'
+    WHEN dataset = 'saved_shows' THEN 'show'
+    WHEN dataset = 'saved_episodes' THEN 'episode'
+    WHEN dataset = 'saved_audiobooks' THEN 'audiobook'
+    ELSE 'other'
+END
+"""
+SPOTIFY_LINK_SQL = """
+COALESCE(
+    NULLIF(json_extract(record_json, '$.track_url'), ''),
+    NULLIF(json_extract(record_json, '$.url'), ''),
+    ''
+)
+"""
 
 
 class ArchiveInsights:
@@ -122,6 +147,8 @@ class ArchiveInsights:
             "listening": {
                 "total_plays": total_plays,
                 "unique_tracks": unique_tracks,
+                "first_played_at": listening["first_played_at"],
+                "latest_played_at": listening["latest_played_at"],
                 "repeat_ratio": round(repeat_ratio, 4),
                 "estimated_listening_hours": round(
                     int(listening["total_duration_ms"]) / 3_600_000,
@@ -153,6 +180,16 @@ class ArchiveInsights:
             listening=ListeningOverview(
                 total_plays=int(listening["total_plays"]),
                 unique_tracks=int(listening["unique_tracks"]),
+                first_played_at=(
+                    str(listening["first_played_at"])
+                    if listening["first_played_at"] is not None
+                    else None
+                ),
+                latest_played_at=(
+                    str(listening["latest_played_at"])
+                    if listening["latest_played_at"] is not None
+                    else None
+                ),
                 repeat_ratio=float(listening["repeat_ratio"]),
                 estimated_listening_hours=float(listening["estimated_listening_hours"]),
                 top_tracks=_ranked_plays(listening["top_tracks"]),
@@ -173,6 +210,8 @@ class ArchiveInsights:
         *,
         query: str = "",
         dataset: str | None = None,
+        kind: RecordKind | None = None,
+        link: LinkFilter = "any",
         limit: int = 50,
         offset: int = 0,
         sort: RecordSort = "newest",
@@ -184,6 +223,17 @@ class ArchiveInsights:
         if dataset is not None:
             conditions.append("dataset = ?")
             parameters.append(dataset)
+        if kind is not None:
+            if kind not in RECORD_KINDS:
+                raise ValueError(f"Unsupported archive item type: {kind}")
+            conditions.append(f"({RECORD_KIND_SQL}) = ?")
+            parameters.append(kind)
+        if link == "available":
+            conditions.append(f"({SPOTIFY_LINK_SQL}) LIKE 'https://open.spotify.com/%'")
+        elif link == "missing":
+            conditions.append(f"({SPOTIFY_LINK_SQL}) NOT LIKE 'https://open.spotify.com/%'")
+        elif link != "any":
+            raise ValueError(f"Unsupported Spotify link filter: {link}")
         normalized_query = query.casefold().strip()
         if normalized_query:
             conditions.append("instr(casefold(record_json), ?) > 0")

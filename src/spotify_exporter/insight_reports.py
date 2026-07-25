@@ -15,6 +15,7 @@ def render_dashboard(summary: dict[str, Any], comparison: dict[str, Any]) -> str
     )
     top_artists = _render_ranked_list(cast(list[dict[str, Any]], listening["top_artists"]))
     top_tracks = _render_ranked_list(cast(list[dict[str, Any]], listening["top_tracks"]))
+    coverage = _render_listening_coverage(listening)
     change_rows = "".join(
         "<tr>"
         f"<td>{escape(dataset)}</td>"
@@ -49,14 +50,17 @@ def render_dashboard(summary: dict[str, Any], comparison: dict[str, Any]) -> str
 <body>
   <h1>Spotify Exporter Insights</h1>
   <small>Generated {escape(str(summary["generated_at"]))}; all analysis is local.</small>
-  <h2>Archive</h2><div class="grid">{count_cards}</div>
-  <section><h2>Listening</h2>
+  <h2>Archive collections</h2><div class="grid">{count_cards}</div>
+  <small>Collection counts may overlap when one Spotify item appears in more than one
+    collection.</small>
+  <section><h2>Observed listening</h2>
     <div class="grid">
-      <div class="card"><strong>{listening["total_plays"]:,}</strong><span>plays</span></div>
+      <div class="card"><strong>{listening["total_plays"]:,}</strong><span>observed plays</span></div>
       <div class="card"><strong>{listening["unique_tracks"]:,}</strong><span>unique tracks</span></div>
-      <div class="card"><strong>{listening["estimated_listening_hours"]}</strong><span>estimated hours</span></div>
+      <div class="card"><strong>{listening["estimated_listening_hours"]}</strong><span>estimated observed hours</span></div>
       <div class="card"><strong>{float(listening["repeat_ratio"]):.0%}</strong><span>repeat ratio</span></div>
     </div>
+    {coverage}
   </section>
   <div class="grid">
     <section><h2>Top artists</h2>{top_artists}</section>
@@ -80,3 +84,18 @@ def _render_ranked_list(items: list[dict[str, Any]]) -> str:
         for item in items
     )
     return f"<ol>{rows}</ol>"
+
+
+def _render_listening_coverage(listening: dict[str, Any]) -> str:
+    """Explain the bounded Spotify Recently Played observation window."""
+    first = listening.get("first_played_at")
+    latest = listening.get("latest_played_at")
+    if not first or not latest:
+        return "<p><small>No Spotify Recently Played events have been observed yet.</small></p>"
+    return (
+        "<p><small>Observed range: "
+        f"{escape(str(first))} to {escape(str(latest))}. Spotify Recently Played "
+        "returns at most 50 events per request, so this is not a complete multi-month "
+        "listening history. Later exports append newly observed plays; the export time "
+        "range applies to Spotify Top Tracks and Top Artists.</small></p>"
+    )

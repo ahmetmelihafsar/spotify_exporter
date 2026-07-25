@@ -19,6 +19,10 @@ from spotify_exporter.gui import APP_STYLESHEET, ExportWorker, SpotifyExporterGU
 def app(qtbot, monkeypatch, tmp_path):
     monkeypatch.delenv("SPOTIPY_CLIENT_ID", raising=False)
     monkeypatch.setattr(
+        "spotify_exporter.gui.default_archive_path",
+        lambda: tmp_path / "default" / "spotify-archive.sqlite3",
+    )
+    monkeypatch.setattr(
         "spotify_exporter.auth.spotify_config_path",
         lambda: tmp_path / "settings.env",
     )
@@ -155,6 +159,11 @@ def test_gui_insights_loads_metrics_and_accessible_chart_values(app, qtbot, tmp_
     assert f"{first_play.strftime('%A')}: 1" in overview.weekday_chart.accessibleDescription()
     assert f"{second_play.strftime('%A')}: 1" in overview.weekday_chart.accessibleDescription()
     assert "First Track: 2 plays" in overview.top_tracks.accessibleDescription()
+    assert "Based on 2 play events observed" in overview.coverage_note.text()
+    assert "at most 50 events per request" in overview.coverage_note.text()
+    assert "not a complete multi-month listening history" in overview.coverage_note.text()
+    assert overview.content_page.horizontalScrollBar().maximum() == 0
+    assert overview.content_page.widget().width() <= overview.content_page.viewport().width()
     assert overview.stack.currentWidget() is overview.content_page
 
 
@@ -171,8 +180,16 @@ def test_gui_archive_browser_searches_paginates_and_shows_local_detail(
     ]
     records.extend(
         (
-            {"id": "unicode", "name": "Björk Session", "artists": "Local Artist"},
-            {"custom_field": None},
+            {
+                "id": "unicode",
+                "name": "Björk Session",
+                "artists": "Local Artist",
+                "url": "https://open.spotify.com/track/unicode",
+            },
+            {
+                "custom_field": None,
+                "url": "https://example.com/not-a-spotify-link",
+            },
         )
     )
     list(archive.capture_dataset(run_id, "liked_songs", records))
@@ -180,7 +197,13 @@ def test_gui_archive_browser_searches_paginates_and_shows_local_detail(
         archive.capture_dataset(
             run_id,
             "playlists",
-            [{"id": "playlist", "name": "Road Trip"}],
+            [
+                {
+                    "id": "playlist",
+                    "name": "Road Trip",
+                    "url": "https://open.spotify.com/playlist/playlist",
+                }
+            ],
         )
     )
     archive.finish_run(run_id, "completed")
@@ -198,7 +221,7 @@ def test_gui_archive_browser_searches_paginates_and_shows_local_detail(
     assert browser.current_page is not None
     assert browser.current_page.total == 33
     assert browser.table.rowCount() == 25
-    assert browser.results_status.text() == "1–25 of 33 records"
+    assert browser.results_status.text() == "1–25 of 33 items"
     assert browser.next_button.isEnabled()
     assert browser.dataset_combo.findData("liked_songs") >= 0
     assert browser.dataset_combo.findData("playlists") >= 0
@@ -206,19 +229,53 @@ def test_gui_archive_browser_searches_paginates_and_shows_local_detail(
     qtbot.mouseClick(browser.next_button, Qt.MouseButton.LeftButton)
     qtbot.waitUntil(lambda: app.insights_workspace.browse_worker is None)
     assert browser.table.rowCount() == 8
-    assert browser.results_status.text() == "26–33 of 33 records"
+    assert browser.results_status.text() == "26–33 of 33 items"
     assert browser.previous_button.isEnabled()
 
     browser.search_input.setText("BJÖRK")
     qtbot.mouseClick(browser.search_button, Qt.MouseButton.LeftButton)
     qtbot.waitUntil(lambda: app.insights_workspace.browse_worker is None)
     assert browser.table.rowCount() == 1
-    assert browser.results_status.text() == "1–1 of 1 records"
+    assert browser.results_status.text() == "1–1 of 1 items"
     assert browser.table.item(0, 1).text() == "Björk Session — Local Artist"
 
     browser.table.setCurrentCell(0, 1)
-    assert '"name": "Björk Session"' in browser.detail.toPlainText()
+    assert "Name: Björk Session" in browser.detail.toPlainText()
+    assert "URL: https://open.spotify.com/track/unicode" in browser.detail.toPlainText()
+    assert browser.open_spotify_button.isEnabled()
+    with patch(
+        "spotify_exporter.gui_browser.QDesktopServices.openUrl",
+        return_value=True,
+    ) as open_url:
+        qtbot.mouseClick(browser.open_spotify_button, Qt.MouseButton.LeftButton)
+    assert open_url.call_args.args[0].toString() == ("https://open.spotify.com/track/unicode")
     assert "Björk Session" not in app.log_output.toPlainText()
+
+    browser.search_input.clear()
+    browser.kind_combo.setCurrentIndex(browser.kind_combo.findData("playlist"))
+    qtbot.mouseClick(browser.search_button, Qt.MouseButton.LeftButton)
+    qtbot.waitUntil(lambda: app.insights_workspace.browse_worker is None)
+    assert browser.current_page is not None
+    assert browser.current_page.total == 1
+    assert browser.table.item(0, 0).text() == "Playlists"
+
+    browser.kind_combo.setCurrentIndex(browser.kind_combo.findData("track"))
+    browser.link_combo.setCurrentIndex(browser.link_combo.findData("available"))
+    qtbot.mouseClick(browser.search_button, Qt.MouseButton.LeftButton)
+    qtbot.waitUntil(lambda: app.insights_workspace.browse_worker is None)
+    assert browser.current_page is not None
+    assert browser.current_page.total == 1
+    assert browser.table.item(0, 1).text() == "Björk Session — Local Artist"
+
+    browser.kind_combo.setCurrentIndex(browser.kind_combo.findData(None))
+    browser.link_combo.setCurrentIndex(browser.link_combo.findData("any"))
+    browser.search_input.setText("not-a-spotify-link")
+    qtbot.mouseClick(browser.search_button, Qt.MouseButton.LeftButton)
+    qtbot.waitUntil(lambda: app.insights_workspace.browse_worker is None)
+    assert browser.current_page is not None
+    assert browser.current_page.total == 1
+    browser.table.setCurrentCell(0, 1)
+    assert not browser.open_spotify_button.isEnabled()
 
 
 def test_gui_export_history_paginates_and_explains_typed_changes(app, qtbot, tmp_path):
@@ -394,6 +451,8 @@ def test_gui_insight_panels_keep_focus_order_and_minimum_layout(app, qtbot):
     browser.search_input.setFocus()
     for expected in (
         browser.dataset_combo,
+        browser.kind_combo,
+        browser.link_combo,
         browser.sort_combo,
         browser.search_button,
         browser.table,
