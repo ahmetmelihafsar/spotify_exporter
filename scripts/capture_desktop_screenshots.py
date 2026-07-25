@@ -68,6 +68,12 @@ def main() -> None:
             application,
             lambda: window.insights_workspace.browse_worker is None,
         )
+        browser.link_combo.setCurrentIndex(browser.link_combo.findData("available"))
+        browser.search()
+        _wait_for(
+            application,
+            lambda: window.insights_workspace.browse_worker is None,
+        )
         if browser.table.rowCount():
             browser.table.setCurrentCell(0, 1)
         _capture(application, window, "06-insights-browse.png")
@@ -102,7 +108,12 @@ def _build_demo_archive(path: Path) -> None:
         first_run,
         "liked_songs",
         (
-            {"id": "morning", "name": "Morning Light", "artists": "North Avenue"},
+            {
+                "id": "morning",
+                "name": "Morning Light",
+                "artists": "North Avenue",
+                "url": "https://open.spotify.com/track/demo-morning",
+            },
             {"id": "old", "name": "Old Favorite", "artists": "Paper Suns"},
         ),
     )
@@ -149,8 +160,14 @@ def _build_demo_archive(path: Path) -> None:
                 "id": "morning",
                 "name": "Morning Light (Remastered)",
                 "artists": "North Avenue",
+                "url": "https://open.spotify.com/track/demo-morning",
             },
-            {"id": "night", "name": "Night Drive", "artists": "Soft Static"},
+            {
+                "id": "night",
+                "name": "Night Drive",
+                "artists": "Soft Static",
+                "url": "https://open.spotify.com/track/demo-night",
+            },
             {
                 "id": "parallel",
                 "name": "Parallel Lines",

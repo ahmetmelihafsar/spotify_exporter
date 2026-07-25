@@ -109,26 +109,33 @@ does not create a misleading empty data file.
 
 ## 6. Explore private local insights
 
-![Insights Overview with synthetic metrics, top tracks, top artists, and an hourly chart](screenshots/05-insights-overview.png)
+![Insights Overview with synthetic observed-range context, metrics, rankings, and charts](screenshots/05-insights-overview.png)
 
 Open **Insights** after selecting an archive in Export. A newly selected archive loads in
 the background; **Refresh** recalculates the visible section. Overview shows:
 
-- complete archive record counts;
-- total recent plays and unique tracks;
-- estimated listening time and repeat ratio;
-- top tracks and artists;
+- per-collection archive item counts, which may overlap when the same song belongs to
+  multiple collections;
+- the exact first and latest play timestamps retained locally;
+- observed recent plays, unique tracks, estimated listening time, and repeat ratio;
+- top tracks and artists within the observed events;
 - plays by local hour and ordered weekday.
 
-Every chart includes visible values and screen-reader descriptions. The page scrolls
-inside the existing window instead of forcing a taller desktop layout.
+Spotify's Recently Played endpoint returns at most 50 events per request. Overview is
+therefore an accumulating view of events the exporter has observed, not a retroactive
+multi-month listening history. **Time Range** affects Spotify Top Tracks and Top Artists,
+not Overview. Every chart includes visible values and screen-reader descriptions. The
+page scrolls vertically inside the existing window and does not require horizontal page
+scrolling.
 
-![Browse workspace with local filters, result table, and selected normalized JSON](screenshots/06-insights-browse.png)
+![Browse workspace with collection, item-type, link, and sort filters plus readable item details](screenshots/06-insights-browse.png)
 
-Use **Browse** to search normalized records without contacting Spotify. Search is
-Unicode-aware and limited to 25 results per page. Filter by dataset, change the stable
-sort order, use **Previous** and **Next**, then select a row to inspect its local JSON.
-Record details are never copied into the Activity log.
+Use **Browse** to search archived items without contacting Spotify. Search is
+Unicode-aware and limited to 25 results per page. Filter by collection, item type, and
+Spotify-link availability; change the stable sort order; use **Previous** and **Next**;
+then select a row to inspect readable local details. **Open in Spotify** is enabled only
+for a selected item with a verified `https://open.spotify.com` link. Item details are
+never copied into the Activity log.
 
 ![Changes workspace with export runs and per-dataset additions, removals, updates, and rank movement](screenshots/07-insights-changes.png)
 
@@ -138,6 +145,8 @@ screen-reader navigation stable before the comparison begins. The flat table sho
 complete added, removed, updated, and rank-move counts while bounding very large detail
 lists. Recent plays are explicitly append-only:
 earlier observed plays remain in the archive and later exports add newly observed plays.
+Rank is the item's one-based position in Spotify Top Tracks or Top Artists for the
+selected export period; it is not Spotify-wide popularity.
 
 All three destinations read SQLite in read-only mode. They do not upload the archive or
 make Spotify API requests.

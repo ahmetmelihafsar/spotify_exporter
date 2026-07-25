@@ -177,12 +177,14 @@ private archive in the operating system's application-data directory, or select 
 advanced custom-location mode. The window separates **Export** from an accessible
 **Insights** workspace with Overview, Browse, and Changes destinations; analysis remains
 on the device and the empty state links directly back to Export. Overview loads in the
-background and shows archive counts, estimated listening time, repeat ratio, top tracks
-and artists, and local hour/weekday charts with visible text equivalents. Browse provides
-Unicode-aware local search, dataset and sort filters, 25-record pages, and a readable
-normalized JSON detail only when a result is selected. Changes lists completed and
-partial export runs, compares each dataset with its preceding snapshot, and explains
-that recent-play history is append-only. Insight readers open SQLite in read-only mode;
+background and shows per-collection counts, the exact observed recent-play window,
+estimated listening time, top tracks and artists in that window, and local hour/weekday
+charts with visible text equivalents. It distinguishes Spotify's bounded Recently
+Played feed from the separate Top Items periods. Browse provides Unicode-aware search,
+labeled collection/item/link filters, 25-item pages, readable details, and a validated
+**Open in Spotify** action. Changes lists completed and partial export runs, compares
+each collection with its preceding snapshot, and explains rank semantics and append-only
+recent plays. Insight readers open SQLite in read-only mode;
 large overview metrics are aggregated in SQLite, searches stay paginated, and change
 details are capped while their complete counts remain visible.
 
