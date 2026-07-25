@@ -15,6 +15,8 @@
   interfaces to the shared core, including Unicode-aware local search.
 - Added an accessible native Insights workspace with Overview, Browse, and Changes
   destinations, local-only archive status, and a direct path back to Export.
+- Added a responsive local listening overview with archive metrics, top tracks and
+  artists, hour and weekday charts, and complete textual equivalents for every value.
 
 ## 0.3.0 - 2026-07-25
 

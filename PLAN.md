@@ -102,7 +102,7 @@ core.
   - separate Export and Insights without extending the window vertically;
   - provide Overview, Browse, and Changes destinations;
   - include keyboard navigation and semantic accessibility metadata.
-- [ ] Add listening overview and charts:
+- [x] Add listening overview and charts:
   - show archive counts, plays, unique tracks, estimated hours, and repeat ratio;
   - visualize top tracks/artists plus plays by local hour and ordered weekday;
   - provide accessible textual or tabular equivalents for every chart.

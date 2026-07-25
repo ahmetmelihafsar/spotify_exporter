@@ -88,8 +88,9 @@ class ArchiveInsights:
                 total_duration_ms += duration_ms
             played_at = _parse_datetime(record.get("played_at"))
             if played_at is not None:
-                hour_counts[f"{played_at.hour:02d}:00"] += 1
-                weekday_counts[played_at.strftime("%A")] += 1
+                local_played_at = played_at.astimezone()
+                hour_counts[f"{local_played_at.hour:02d}:00"] += 1
+                weekday_counts[local_played_at.strftime("%A")] += 1
 
         total_plays = len(recent_records)
         unique_tracks = len(track_counts)

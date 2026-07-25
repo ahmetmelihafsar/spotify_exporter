@@ -1,3 +1,4 @@
+from datetime import datetime
 from unittest.mock import patch
 
 import pytest
@@ -97,12 +98,62 @@ def test_gui_insights_recognizes_selected_local_archive(app, qtbot, tmp_path):
     app.archive_mode_combo.setCurrentIndex(2)
     app.archive_path_input.setText(str(archive_path))
     app.workspace_tabs.setCurrentWidget(app.insights_workspace)
-    qtbot.wait(1)
+    qtbot.waitUntil(lambda: app.insights_workspace.overview_worker is None)
 
     assert "Archive ready" in app.insights_workspace.archive_status.text()
     assert str(archive_path) in app.insights_workspace.archive_status.text()
     assert app.insights_workspace.refresh_button.isEnabled()
     assert not app.insights_workspace.go_to_export_button.isVisible()
+
+
+def test_gui_insights_loads_metrics_and_accessible_chart_values(app, qtbot, tmp_path):
+    archive_path = tmp_path / "listening.sqlite3"
+    archive = ArchiveStore(archive_path)
+    run_id = archive.begin_run({}, "exports")
+    list(
+        archive.capture_dataset(
+            run_id,
+            "recently_played",
+            [
+                {
+                    "played_at": "2026-07-20T09:15:00Z",
+                    "track_id": "track-one",
+                    "track_name": "First Track",
+                    "artists": "First Artist",
+                    "duration_ms": 3_600_000,
+                },
+                {
+                    "played_at": "2026-07-21T18:30:00Z",
+                    "track_id": "track-one",
+                    "track_name": "First Track",
+                    "artists": "First Artist",
+                    "duration_ms": 1_800_000,
+                },
+            ],
+        )
+    )
+    archive.finish_run(run_id, "completed")
+    archive.close()
+
+    app.show()
+    app.archive_mode_combo.setCurrentIndex(2)
+    app.archive_path_input.setText(str(archive_path))
+    app.workspace_tabs.setCurrentWidget(app.insights_workspace)
+    qtbot.waitUntil(lambda: app.insights_workspace.overview_worker is None)
+
+    overview = app.insights_workspace.overview_page
+    assert overview.total_plays.value_label.text() == "2"
+    assert overview.unique_tracks.value_label.text() == "1"
+    assert overview.listening_hours.value_label.text() == "1.50"
+    assert overview.repeat_ratio.value_label.text() == "50%"
+    first_play = datetime.fromisoformat("2026-07-20T09:15:00+00:00").astimezone()
+    second_play = datetime.fromisoformat("2026-07-21T18:30:00+00:00").astimezone()
+    assert f"{first_play.hour:02d}:00: 1" in overview.hour_chart.accessibleDescription()
+    assert f"{second_play.hour:02d}:00: 1" in overview.hour_chart.values_label.text()
+    assert f"{first_play.strftime('%A')}: 1" in overview.weekday_chart.accessibleDescription()
+    assert f"{second_play.strftime('%A')}: 1" in overview.weekday_chart.accessibleDescription()
+    assert "First Track: 2 plays" in overview.top_tracks.accessibleDescription()
+    assert overview.stack.currentWidget() is overview.content_page
 
 
 def test_gui_keyboard_focus_reaches_export_combos(app, qtbot):

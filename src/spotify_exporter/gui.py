@@ -280,7 +280,7 @@ class SpotifyExporterGUI(QMainWindow):
         export_page_layout.addWidget(self.activity_group, 1)
 
         self.workspace_tabs.addTab(self.export_page, "Export")
-        self.insights_workspace = InsightsWorkspace()
+        self.insights_workspace = InsightsWorkspace(self.core)
         self.insights_workspace.go_to_export.connect(self._show_export_workspace)
         self.workspace_tabs.addTab(self.insights_workspace, "Insights")
         self.workspace_tabs.currentChanged.connect(self._on_workspace_changed)
@@ -312,6 +312,7 @@ class SpotifyExporterGUI(QMainWindow):
         """Refresh archive availability whenever Insights becomes visible."""
         if self.workspace_tabs.widget(index) is self.insights_workspace:
             self._refresh_insights_archive_state()
+            self.insights_workspace.refresh_if_needed()
 
     def _refresh_insights_archive_state(self) -> None:
         """Expose the selected private archive to the Insights workspace."""

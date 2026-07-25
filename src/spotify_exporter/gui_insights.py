@@ -2,7 +2,8 @@
 
 from pathlib import Path
 
-from PySide6.QtCore import Signal
+from loguru import logger
+from PySide6.QtCore import QThread, Signal
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
@@ -12,6 +13,33 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from spotify_exporter.core import SpotifyExporterCore
+from spotify_exporter.gui_overview import OverviewPanel
+from spotify_exporter.insight_models import ArchiveOverview
+
+
+class OverviewWorker(QThread):
+    """Load one archive overview without blocking the Qt event loop."""
+
+    loaded = Signal(object)
+    failed = Signal(str)
+
+    def __init__(self, core: SpotifyExporterCore, archive_path: Path) -> None:
+        """Store the shared core and local archive selected by the user."""
+        super().__init__()
+        self.core = core
+        self.archive_path = archive_path
+
+    def run(self) -> None:
+        """Read typed overview data on a background thread."""
+        try:
+            overview = self.core.archive_overview(str(self.archive_path))
+        except Exception as exc:
+            logger.exception("Could not load the local insights overview")
+            self.failed.emit(str(exc))
+            return
+        self.loaded.emit(overview)
+
 
 class InsightsWorkspace(QWidget):
     """Native Overview, Browse, and Changes workspace for a local archive."""
@@ -19,11 +47,14 @@ class InsightsWorkspace(QWidget):
     go_to_export = Signal()
     refresh_requested = Signal(str)
 
-    def __init__(self) -> None:
+    def __init__(self, core: SpotifyExporterCore) -> None:
         """Create the accessible insights information architecture."""
         super().__init__()
+        self.core = core
         self.archive_path: Path | None = None
         self.collection_enabled = False
+        self.loaded_path: Path | None = None
+        self.overview_worker: OverviewWorker | None = None
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(4, 8, 4, 4)
@@ -56,10 +87,7 @@ class InsightsWorkspace(QWidget):
 
         self.section_tabs = QTabWidget()
         self.section_tabs.setAccessibleName("Insights sections")
-        self.overview_page, self.overview_message = self._empty_page(
-            "Overview",
-            "Listening metrics and accessible charts will appear here.",
-        )
+        self.overview_page = OverviewPanel()
         self.browse_page, self.browse_message = self._empty_page(
             "Browse your archive",
             "Search and inspect normalized Spotify records locally.",
@@ -85,14 +113,18 @@ class InsightsWorkspace(QWidget):
         collection_enabled: bool,
     ) -> None:
         """Update the local-only archive state shown to the user."""
+        path_changed = path != self.archive_path
         self.archive_path = path
         self.collection_enabled = collection_enabled
+        if path_changed:
+            self.loaded_path = None
         archive_exists = path is not None and path.is_file()
         self.refresh_button.setEnabled(archive_exists)
         if archive_exists:
             self.archive_status.setText(f"Archive ready · Analysis stays on this device.\n{path}")
             self.go_to_export_button.setVisible(False)
-            self.overview_message.setText("Select Refresh to load the latest local insights.")
+            if path_changed:
+                self.overview_page.set_message("Loading the private local archive…")
             return
 
         self.go_to_export_button.setVisible(True)
@@ -104,14 +136,52 @@ class InsightsWorkspace(QWidget):
             self.archive_status.setText(
                 "Local Insights is off · Enable private on-device history in Export."
             )
-        self.overview_message.setText(
+        self.overview_page.set_message(
             "Your overview will appear after an export builds local history."
         )
 
+    def refresh_if_needed(self) -> None:
+        """Load a newly selected archive once when Insights becomes visible."""
+        if self.loaded_path != self.archive_path:
+            self._request_refresh()
+
     def _request_refresh(self) -> None:
         """Request insight loading only for an existing local archive."""
-        if self.archive_path is not None and self.archive_path.is_file():
-            self.refresh_requested.emit(str(self.archive_path))
+        if (
+            self.archive_path is None
+            or not self.archive_path.is_file()
+            or self.overview_worker is not None
+        ):
+            return
+        self.refresh_button.setEnabled(False)
+        self.overview_page.set_message("Loading the private local archive…")
+        self.refresh_requested.emit(str(self.archive_path))
+        self.overview_worker = OverviewWorker(self.core, self.archive_path)
+        self.overview_worker.loaded.connect(self._show_overview)
+        self.overview_worker.failed.connect(self._show_overview_error)
+        self.overview_worker.finished.connect(self._overview_finished)
+        self.overview_worker.start()
+
+    def _show_overview(self, result: object) -> None:
+        """Render a successfully loaded typed overview."""
+        if not isinstance(result, ArchiveOverview):
+            self._show_overview_error("The archive returned an unexpected overview result.")
+            return
+        self.loaded_path = Path(result.archive_path)
+        self.overview_page.set_overview(result)
+
+    def _show_overview_error(self, message: str) -> None:
+        """Render an actionable local archive read error."""
+        self.loaded_path = None
+        self.archive_status.setText("Archive could not be read · No data was uploaded or changed.")
+        self.overview_page.set_message(f"Could not load insights: {message}")
+
+    def _overview_finished(self) -> None:
+        """Restore controls after background overview loading."""
+        self.refresh_button.setEnabled(
+            self.archive_path is not None and self.archive_path.is_file()
+        )
+        self.overview_worker = None
 
     @staticmethod
     def _empty_page(title: str, message: str) -> tuple[QWidget, QLabel]:

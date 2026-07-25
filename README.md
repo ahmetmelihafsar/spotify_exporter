@@ -174,7 +174,9 @@ updates while playlist data is fetched, and **Cancel** stops at the next safe ch
 private archive in the operating system's application-data directory, or select the
 advanced custom-location mode. The window separates **Export** from an accessible
 **Insights** workspace with Overview, Browse, and Changes destinations; analysis remains
-on the device and the empty state links directly back to Export.
+on the device and the empty state links directly back to Export. Overview loads in the
+background and shows archive counts, estimated listening time, repeat ratio, top tracks
+and artists, and local hour/weekday charts with visible text equivalents.
 
 ### Web API
 
