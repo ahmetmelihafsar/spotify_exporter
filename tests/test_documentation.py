@@ -8,6 +8,9 @@ EXPECTED_SCREENSHOTS = (
     "02-choose-data.png",
     "03-configure-export.png",
     "04-export-complete.png",
+    "05-insights-overview.png",
+    "06-insights-browse.png",
+    "07-insights-changes.png",
 )
 
 
@@ -38,5 +41,5 @@ def test_desktop_tutorial_references_every_screenshot() -> None:
 def test_readme_exposes_desktop_preview_and_tutorial() -> None:
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
 
-    assert "](docs/screenshots/03-configure-export.png)" in readme
+    assert "](docs/screenshots/05-insights-overview.png)" in readme
     assert "](docs/GUI_TUTORIAL.md)" in readme

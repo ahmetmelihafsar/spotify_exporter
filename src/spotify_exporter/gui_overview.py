@@ -112,6 +112,7 @@ class BucketChart(QGroupBox):
         maximum = max((bucket.plays for bucket in buckets), default=0)
         descriptions: list[str] = []
         for bucket in buckets:
+            unit = "play" if bucket.plays == 1 else "plays"
             column = QVBoxLayout()
             bar = QProgressBar()
             bar.setOrientation(Qt.Orientation.Vertical)
@@ -120,8 +121,8 @@ class BucketChart(QGroupBox):
             bar.setTextVisible(False)
             bar.setMinimumHeight(74)
             bar.setAccessibleName(bucket.label)
-            bar.setAccessibleDescription(f"{bucket.plays} plays")
-            bar.setToolTip(f"{bucket.label}: {bucket.plays} plays")
+            bar.setAccessibleDescription(f"{bucket.plays} {unit}")
+            bar.setToolTip(f"{bucket.label}: {bucket.plays} {unit}")
             short_label = bucket.label[:2] if ":00" in bucket.label else bucket.label[:3]
             label = QLabel(short_label)
             label.setAlignment(Qt.AlignmentFlag.AlignHCenter)

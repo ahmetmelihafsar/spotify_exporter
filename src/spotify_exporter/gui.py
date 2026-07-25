@@ -47,7 +47,7 @@ from spotify_exporter.progress import CancellationToken, ExportCancelled, Export
 from spotify_exporter.request import DataType, ExportFormat, OutputMode, TimeRange
 
 MINIMUM_WINDOW_SIZE = QSize(720, 740)
-DEFAULT_WINDOW_SIZE = QSize(820, 760)
+DEFAULT_WINDOW_SIZE = QSize(800, 768)
 
 
 class ExportWorker(QThread):

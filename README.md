@@ -6,12 +6,12 @@ engine.
 
 ## Desktop preview
 
-![Spotify Exporter desktop app configured to export every dataset as CSV and JSON](docs/screenshots/03-configure-export.png)
+![Spotify Exporter Insights Overview with synthetic listening metrics and charts](docs/screenshots/05-insights-overview.png)
 
-The desktop app keeps setup, export choices, privacy controls, and live progress in one
-keyboard-accessible window. Follow the
+The desktop app keeps setup, export choices, privacy controls, live progress, and
+read-only local analysis in one keyboard-accessible window. Follow the
 [illustrated desktop tutorial](docs/GUI_TUTORIAL.md) for installation, Spotify setup,
-the first export, and output management.
+the first export, output management, Overview, Browse, and Changes.
 
 ## Features
 
@@ -32,6 +32,8 @@ the first export, and output management.
 - Record timestamps, request options, record counts, warnings, and failures in a manifest.
 - Stream playlist tracks through the writers instead of retaining the full dataset.
 - Report structured progress and support cooperative cancellation in GUI and TUI.
+- Build an opt-in private SQLite history and explore listening metrics, records, export
+  runs, and snapshot changes without uploading the archive.
 
 ## Requirements
 

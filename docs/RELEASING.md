@@ -16,18 +16,22 @@ separately with an Apple Developer ID certificate.
 
 When the desktop workflow or visual layout changes:
 
-1. Build and launch the packaged application instead of a source-only window.
-2. Recreate the four documented states in `docs/screenshots/`:
+1. Build and launch the packaged application for a smoke test.
+2. Run `uv run python scripts/capture_desktop_screenshots.py` to recreate the seven
+   documented states in `docs/screenshots/`:
    `01-spotify-connection.png`, `02-choose-data.png`,
-   `03-configure-export.png`, and `04-export-complete.png`.
-3. Replace the real Client ID with `your-client-id-from-spotify` in the visible field
-   without saving it. Do not show account names, library records, tokens, or other
-   personal data.
+   `03-configure-export.png`, `04-export-complete.png`,
+   `05-insights-overview.png`, `06-insights-browse.png`, and
+   `07-insights-changes.png`.
+3. The capture script uses `your-client-id-from-spotify`, demo paths, an empty completion
+   example, and a generated synthetic archive. Never replace them with account names,
+   personal library records, tokens, or credentials.
 4. Keep screenshots at 800 by 768 pixels and visually inspect every image.
 5. Run `uv run pytest -q tests/test_documentation.py`.
 
-The final success example should use a dataset that returns no personal records. The
-checked-in tutorial explains that all visible values are sanitized.
+The final success example uses an empty dataset and the Insights examples use only
+synthetic records. The checked-in tutorial explains that all visible values are
+sanitized.
 
 ## Tagged releases
 

@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-- Added a screenshot-led desktop tutorial and a visual preview to the project README.
+- Expanded the screenshot-led desktop tutorial and README preview with deterministic,
+  sanitized Overview, Browse, and Changes examples.
 - Added documentation checks that guard the expected screenshot set, format, dimensions,
   size, and tutorial references.
 - Improved desktop keyboard navigation and screen-reader context with an explicit focus

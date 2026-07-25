@@ -1,9 +1,10 @@
 # Desktop App Tutorial
 
-This guide takes the native Spotify Exporter app from first launch to a completed export.
-The screenshots come from the packaged macOS application. They use a placeholder Client
-ID, demo paths, and an empty sample result; no personal Spotify records or credentials
-are shown.
+This guide takes the native Spotify Exporter app from first launch through export and
+private local analysis. The screenshots are generated deterministically from the same
+release-matched Qt UI after a packaged macOS smoke test. They use a placeholder Client
+ID, demo paths, and entirely synthetic records; no personal Spotify records or
+credentials are shown.
 
 ## 1. Install and open the app
 
@@ -99,11 +100,45 @@ After completion:
 2. Select **Open Output Folder**.
 3. Inspect `manifest.json` for the request options, timestamps, record counts, generated
    files, warnings, and failures.
-4. Open the CSV or JSON files with the tool of your choice. If archiving was enabled,
-   open `insights.html` locally for the private analytics dashboard.
+4. Open the CSV or JSON files with the tool of your choice. If Local Insights was
+   enabled, select the app's **Insights** tab. Each archived run also writes a standalone
+   `insights.html` report beside its export files.
 
 An empty Spotify collection is a successful result. It is recorded in the manifest and
 does not create a misleading empty data file.
+
+## 6. Explore private local insights
+
+![Insights Overview with synthetic metrics, top tracks, top artists, and an hourly chart](screenshots/05-insights-overview.png)
+
+Open **Insights** after selecting an archive in Export. A newly selected archive loads in
+the background; **Refresh** recalculates the visible section. Overview shows:
+
+- complete archive record counts;
+- total recent plays and unique tracks;
+- estimated listening time and repeat ratio;
+- top tracks and artists;
+- plays by local hour and ordered weekday.
+
+Every chart includes visible values and screen-reader descriptions. The page scrolls
+inside the existing window instead of forcing a taller desktop layout.
+
+![Browse workspace with local filters, result table, and selected normalized JSON](screenshots/06-insights-browse.png)
+
+Use **Browse** to search normalized records without contacting Spotify. Search is
+Unicode-aware and limited to 25 results per page. Filter by dataset, change the stable
+sort order, use **Previous** and **Next**, then select a row to inspect its local JSON.
+Record details are never copied into the Activity log.
+
+![Changes workspace with export runs and per-dataset additions, removals, updates, and rank movement](screenshots/07-insights-changes.png)
+
+Use **Changes** to select completed or partial export runs and compare each dataset with
+its preceding snapshot. The tree shows complete added, removed, updated, and rank-move
+counts while bounding very large detail lists. Recent plays are explicitly append-only:
+earlier observed plays remain in the archive and later exports add newly observed plays.
+
+All three destinations read SQLite in read-only mode. They do not upload the archive or
+make Spotify API requests.
 
 ## Privacy controls
 
@@ -123,6 +158,7 @@ buttons and selection fields on macOS. Use arrow keys to change a focused select
 **Space** or **Enter** to activate a button, and **Escape** to close an open menu or
 dialog.
 
-The connection status, export fields, and Activity log expose semantic names and
-descriptions to accessibility APIs. Status messages use text in addition to color, and
-all tutorial images include descriptive alternative text.
+The connection status, export fields, Activity log, insight tabs, metrics, charts,
+tables, filters, and change tree expose semantic names and descriptions to accessibility
+APIs. Status messages use text in addition to color, and all tutorial images include
+descriptive alternative text.
