@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.4.0 - 2026-07-25
+
 - Expanded the screenshot-led desktop tutorial and README preview with deterministic,
   sanitized Overview, Browse, and Changes examples.
 - Added documentation checks that guard the expected screenshot set, format, dimensions,

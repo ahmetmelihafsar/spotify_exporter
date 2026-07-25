@@ -1,6 +1,6 @@
 [project]
 name = "spotify-exporter"
-version = "0.3.0"
+version = "0.4.0"
 description = "A multi-interface tool (CLI, TUI, Web, GUI) to export Spotify data"
 readme = "README.md"
 requires-python = ">=3.12"

@@ -39,7 +39,7 @@ sanitized.
    `packaging/spotify_exporter.spec`.
 2. Run the complete quality gate documented in `README.md`.
 3. Commit the release metadata.
-4. Create and push an annotated tag such as `v0.3.0`.
+4. Create and push an annotated tag such as `v0.4.0`.
 
 The Release workflow builds native bundles on macOS, Linux, and Windows, builds the wheel
 and source distribution, and creates a private GitHub Release containing all artifacts.

@@ -67,7 +67,7 @@ if sys.platform == "darwin":
         bundle_identifier="com.ahmetmelihafsar.spotify-exporter",
         info_plist={
             "CFBundleDisplayName": "Spotify Exporter",
-            "CFBundleShortVersionString": "0.3.0",
+            "CFBundleShortVersionString": "0.4.0",
             "NSHighResolutionCapable": True,
         },
     )
