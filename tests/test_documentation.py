@@ -29,14 +29,14 @@ def test_desktop_tutorial_screenshots_are_release_ready() -> None:
 
 
 def test_desktop_tutorial_references_every_screenshot() -> None:
-    tutorial = (ROOT / "docs" / "GUI_TUTORIAL.md").read_text()
+    tutorial = (ROOT / "docs" / "GUI_TUTORIAL.md").read_text(encoding="utf-8")
 
     for name in EXPECTED_SCREENSHOTS:
         assert f"](screenshots/{name})" in tutorial
 
 
 def test_readme_exposes_desktop_preview_and_tutorial() -> None:
-    readme = (ROOT / "README.md").read_text()
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
 
     assert "](docs/screenshots/03-configure-export.png)" in readme
     assert "](docs/GUI_TUTORIAL.md)" in readme
