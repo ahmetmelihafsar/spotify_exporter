@@ -105,6 +105,8 @@ jobs:
     name: Publish GitHub Release
     needs: desktop
     runs-on: ubuntu-latest
+    env:
+      RELEASE_ASSETS: ${{ runner.temp }}/release-assets
     steps:
       - name: Check out repository
         uses: actions/checkout@v5
@@ -112,7 +114,7 @@ jobs:
       - name: Download desktop artifacts
         uses: actions/download-artifact@v8
         with:
-          path: release-assets
+          path: ${{ env.RELEASE_ASSETS }}
           merge-multiple: true
 
       - name: Build Python distributions
@@ -122,9 +124,9 @@ jobs:
           python-version: "3.12"
 
       - name: Add wheel and source distribution
-        run: uv build --out-dir release-assets
+        run: uv build --out-dir "$RELEASE_ASSETS"
 
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" release-assets/* --generate-notes --verify-tag
+        run: gh release create "$GITHUB_REF_NAME" "$RELEASE_ASSETS"/* --generate-notes --verify-tag

@@ -23,3 +23,5 @@ def test_desktop_build_script_is_executable_and_release_workflow_is_tag_only() -
     assert os.access(build_script, os.X_OK)
     assert 'tags: ["v*"]' in workflow
     assert "branches:" not in workflow
+    assert "${{ runner.temp }}/release-assets" in workflow
+    assert 'uv build --out-dir "$RELEASE_ASSETS"' in workflow
