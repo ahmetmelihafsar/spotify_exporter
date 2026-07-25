@@ -4,14 +4,32 @@ import json
 import sqlite3
 from collections import Counter
 from datetime import datetime
-from html import escape
 from pathlib import Path
-from typing import Any, cast
+from types import TracebackType
+from typing import Any, Self, cast
 
 from spotify_exporter.exporter import export_manifest, export_text
+from spotify_exporter.insight_models import (
+    ArchiveOverview,
+    ArchiveRecordItem,
+    ArchiveRecordPage,
+    DatasetChanges,
+    DatasetCount,
+    ExportRunItem,
+    ExportRunPage,
+    ListeningOverview,
+    RankedPlay,
+    RankingChange,
+    RecordSort,
+    RunChanges,
+    TimeBucket,
+)
+from spotify_exporter.insight_reports import render_dashboard
 from spotify_exporter.manifest import utc_now
 
 APPEND_ONLY_DATASETS = frozenset({"recently_played"})
+WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+MAX_PAGE_SIZE = 200
 
 
 class ArchiveInsights:
@@ -24,6 +42,20 @@ class ArchiveInsights:
             raise FileNotFoundError(f"SQLite archive does not exist: {self.path}")
         self.connection = sqlite3.connect(self.path)
         self.connection.row_factory = sqlite3.Row
+        self.connection.create_function("casefold", 1, _sqlite_casefold, deterministic=True)
+
+    def __enter__(self) -> Self:
+        """Return this open archive reader."""
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_value: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
+        """Close the archive reader when leaving a context."""
+        self.close()
 
     def summary(self) -> dict[str, Any]:
         """Return library counts and listening statistics from archived records."""
@@ -82,6 +114,179 @@ class ArchiveInsights:
                 "plays_by_weekday": dict(weekday_counts),
             },
         }
+
+    def overview(self) -> ArchiveOverview:
+        """Return typed overview metrics with complete chronological time buckets."""
+        summary = self.summary()
+        listening = cast(dict[str, Any], summary["listening"])
+        hours = cast(dict[str, int], listening["plays_by_hour"])
+        weekdays = cast(dict[str, int], listening["plays_by_weekday"])
+        return ArchiveOverview(
+            generated_at=str(summary["generated_at"]),
+            archive_path=str(summary["archive_path"]),
+            dataset_counts=tuple(
+                DatasetCount(dataset=str(dataset), records=int(records))
+                for dataset, records in cast(
+                    dict[str, int],
+                    summary["dataset_counts"],
+                ).items()
+            ),
+            listening=ListeningOverview(
+                total_plays=int(listening["total_plays"]),
+                unique_tracks=int(listening["unique_tracks"]),
+                repeat_ratio=float(listening["repeat_ratio"]),
+                estimated_listening_hours=float(listening["estimated_listening_hours"]),
+                top_tracks=_ranked_plays(listening["top_tracks"]),
+                top_artists=_ranked_plays(listening["top_artists"]),
+                plays_by_hour=tuple(
+                    TimeBucket(label=f"{hour:02d}:00", plays=hours.get(f"{hour:02d}:00", 0))
+                    for hour in range(24)
+                ),
+                plays_by_weekday=tuple(
+                    TimeBucket(label=weekday, plays=weekdays.get(weekday, 0))
+                    for weekday in WEEKDAYS
+                ),
+            ),
+        )
+
+    def record_page(
+        self,
+        *,
+        query: str = "",
+        dataset: str | None = None,
+        limit: int = 50,
+        offset: int = 0,
+        sort: RecordSort = "newest",
+    ) -> ArchiveRecordPage:
+        """Return a bounded, filtered page of current normalized records."""
+        page_limit, page_offset = _bounded_page(limit, offset)
+        conditions: list[str] = []
+        parameters: list[object] = []
+        if dataset is not None:
+            conditions.append("dataset = ?")
+            parameters.append(dataset)
+        normalized_query = query.casefold().strip()
+        if normalized_query:
+            conditions.append("instr(casefold(record_json), ?) > 0")
+            parameters.append(normalized_query)
+        where_sql = f" WHERE {' AND '.join(conditions)}" if conditions else ""
+        total_row = self.connection.execute(
+            f"SELECT COUNT(*) AS records FROM archive_records{where_sql}",  # noqa: S608
+            parameters,
+        ).fetchone()
+        assert total_row is not None
+        order_sql = {
+            "newest": "last_seen_at DESC, dataset ASC, record_key ASC",
+            "oldest": "first_seen_at ASC, dataset ASC, record_key ASC",
+            "dataset": "dataset ASC, last_seen_at DESC, record_key ASC",
+        }[sort]
+        rows = self.connection.execute(
+            f"""
+            SELECT dataset, record_key, record_json, first_seen_at,
+                   last_seen_at, last_run_id
+            FROM archive_records
+            {where_sql}
+            ORDER BY {order_sql}
+            LIMIT ? OFFSET ?
+            """,  # noqa: S608
+            (*parameters, page_limit, page_offset),
+        )
+        return ArchiveRecordPage(
+            items=tuple(
+                ArchiveRecordItem(
+                    dataset=str(row["dataset"]),
+                    record_key=str(row["record_key"]),
+                    record=_load_record(str(row["record_json"])),
+                    first_seen_at=str(row["first_seen_at"]),
+                    last_seen_at=str(row["last_seen_at"]),
+                    last_run_id=str(row["last_run_id"]),
+                )
+                for row in rows
+            ),
+            total=int(total_row["records"]),
+            offset=page_offset,
+            limit=page_limit,
+            datasets=self.datasets(),
+        )
+
+    def datasets(self) -> tuple[str, ...]:
+        """Return normalized dataset names present in this archive."""
+        rows = self.connection.execute(
+            "SELECT DISTINCT dataset FROM archive_records ORDER BY dataset"
+        )
+        return tuple(str(row["dataset"]) for row in rows)
+
+    def run_page(self, *, limit: int = 25, offset: int = 0) -> ExportRunPage:
+        """Return a bounded page of export runs in reverse chronological order."""
+        page_limit, page_offset = _bounded_page(limit, offset)
+        total_row = self.connection.execute("SELECT COUNT(*) AS runs FROM export_runs").fetchone()
+        assert total_row is not None
+        rows = self.connection.execute(
+            """
+            SELECT run_id, started_at, completed_at, status, request_json,
+                   output_directory
+            FROM export_runs
+            ORDER BY started_at DESC, rowid DESC
+            LIMIT ? OFFSET ?
+            """,
+            (page_limit, page_offset),
+        )
+        items: list[ExportRunItem] = []
+        for row in rows:
+            run_id = str(row["run_id"])
+            dataset_rows = self.connection.execute(
+                """
+                SELECT DISTINCT dataset
+                FROM run_records
+                WHERE run_id = ?
+                ORDER BY dataset
+                """,
+                (run_id,),
+            )
+            items.append(
+                ExportRunItem(
+                    run_id=run_id,
+                    started_at=str(row["started_at"]),
+                    completed_at=(
+                        str(row["completed_at"]) if row["completed_at"] is not None else None
+                    ),
+                    status=str(row["status"]),
+                    output_directory=str(row["output_directory"]),
+                    request=_load_record(str(row["request_json"])),
+                    datasets=tuple(str(item["dataset"]) for item in dataset_rows),
+                )
+            )
+        return ExportRunPage(
+            items=tuple(items),
+            total=int(total_row["runs"]),
+            offset=page_offset,
+            limit=page_limit,
+        )
+
+    def run_changes(self, run_id: str) -> RunChanges:
+        """Return typed per-dataset changes for one archived export run."""
+        datasets = [
+            str(row["dataset"])
+            for row in self.connection.execute(
+                """
+                SELECT DISTINCT dataset
+                FROM run_records
+                WHERE run_id = ?
+                ORDER BY dataset
+                """,
+                (run_id,),
+            )
+        ]
+        comparison = self.compare_run(run_id, datasets)
+        raw_datasets = cast(dict[str, dict[str, Any]], comparison["datasets"])
+        return RunChanges(
+            run_id=str(comparison["run_id"]),
+            run_started_at=str(comparison["run_started_at"]),
+            run_status=str(comparison["run_status"]),
+            datasets=tuple(
+                _typed_dataset_changes(dataset, raw_datasets[dataset]) for dataset in datasets
+            ),
+        )
 
     def compare_run(
         self,
@@ -277,71 +482,51 @@ def generate_archive_reports(
     return [str(summary_path), str(changes_path), str(dashboard_path)]
 
 
-def render_dashboard(summary: dict[str, Any], comparison: dict[str, Any]) -> str:
-    """Render a dependency-free local HTML dashboard."""
-    listening = cast(dict[str, Any], summary["listening"])
-    dataset_counts = cast(dict[str, int], summary["dataset_counts"])
-    comparisons = cast(dict[str, dict[str, Any]], comparison["datasets"])
-    count_cards = "".join(
-        f"<div class='card'><strong>{count:,}</strong><span>{escape(name)}</span></div>"
-        for name, count in dataset_counts.items()
+def _bounded_page(limit: int, offset: int) -> tuple[int, int]:
+    """Normalize pagination inputs to safe deterministic bounds."""
+    return max(1, min(limit, MAX_PAGE_SIZE)), max(0, offset)
+
+
+def _ranked_plays(value: object) -> tuple[RankedPlay, ...]:
+    """Convert trusted ranked-play dictionaries to typed items."""
+    items = cast(list[dict[str, Any]], value)
+    return tuple(RankedPlay(name=str(item["name"]), plays=int(item["plays"])) for item in items)
+
+
+def _typed_dataset_changes(
+    dataset: str,
+    details: dict[str, Any],
+) -> DatasetChanges:
+    """Convert one trusted comparison dictionary to a typed result."""
+    ranking_items = cast(list[dict[str, Any]], details["ranking_changes"])
+    return DatasetChanges(
+        dataset=dataset,
+        previous_run_id=(
+            str(details["previous_run_id"]) if details["previous_run_id"] is not None else None
+        ),
+        added=tuple(cast(list[dict[str, Any]], details["added"])),
+        removed=tuple(cast(list[dict[str, Any]], details["removed"])),
+        updated=tuple(cast(list[dict[str, Any]], details["updated"])),
+        ranking_changes=tuple(
+            RankingChange(
+                item_id=str(item["id"]) if item.get("id") is not None else None,
+                name=str(item["name"]) if item.get("name") is not None else None,
+                before=_optional_int(item.get("before")),
+                after=_optional_int(item.get("after")),
+            )
+            for item in ranking_items
+        ),
     )
-    top_artists = _render_ranked_list(cast(list[dict[str, Any]], listening["top_artists"]))
-    top_tracks = _render_ranked_list(cast(list[dict[str, Any]], listening["top_tracks"]))
-    change_rows = "".join(
-        "<tr>"
-        f"<td>{escape(dataset)}</td>"
-        f"<td>{details['added_count']}</td>"
-        f"<td>{details['removed_count']}</td>"
-        f"<td>{details['updated_count']}</td>"
-        "</tr>"
-        for dataset, details in comparisons.items()
-    )
-    return f"""<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Spotify Exporter Insights</title>
-  <style>
-    :root {{ color-scheme: dark; font-family: system-ui, sans-serif; }}
-    body {{ max-width: 1100px; margin: 0 auto; padding: 2rem; background: #0b0f0d;
-      color: #f4f7f5; }}
-    h1, h2 {{ color: #1ed760; }}
-    .grid {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-      gap: 1rem; }}
-    .card, section {{ background: #151b18; border: 1px solid #29332e; border-radius: 12px;
-      padding: 1rem; margin-bottom: 1rem; }}
-    .card strong {{ display: block; font-size: 1.8rem; }}
-    .card span, small {{ color: #aebbb4; }}
-    table {{ width: 100%; border-collapse: collapse; }}
-    th, td {{ padding: .6rem; text-align: left; border-bottom: 1px solid #29332e; }}
-    ol {{ line-height: 1.8; }}
-  </style>
-</head>
-<body>
-  <h1>Spotify Exporter Insights</h1>
-  <small>Generated {escape(str(summary["generated_at"]))}; all analysis is local.</small>
-  <h2>Archive</h2><div class="grid">{count_cards}</div>
-  <section><h2>Listening</h2>
-    <div class="grid">
-      <div class="card"><strong>{listening["total_plays"]:,}</strong><span>plays</span></div>
-      <div class="card"><strong>{listening["unique_tracks"]:,}</strong><span>unique tracks</span></div>
-      <div class="card"><strong>{listening["estimated_listening_hours"]}</strong><span>estimated hours</span></div>
-      <div class="card"><strong>{float(listening["repeat_ratio"]):.0%}</strong><span>repeat ratio</span></div>
-    </div>
-  </section>
-  <div class="grid">
-    <section><h2>Top artists</h2>{top_artists}</section>
-    <section><h2>Top tracks</h2>{top_tracks}</section>
-  </div>
-  <section><h2>Changes in this run</h2>
-    <table><thead><tr><th>Dataset</th><th>Added</th><th>Removed</th><th>Updated</th></tr></thead>
-    <tbody>{change_rows}</tbody></table>
-  </section>
-</body>
-</html>
-"""
+
+
+def _optional_int(value: object) -> int | None:
+    """Return an integer only when the trusted JSON value is numeric."""
+    return int(value) if isinstance(value, int) else None
+
+
+def _sqlite_casefold(value: object) -> str:
+    """Case-fold one SQLite value for local Unicode-aware search."""
+    return str(value or "").casefold()
 
 
 def _compare_records(
@@ -385,17 +570,6 @@ def _compare_records(
         ],
         "ranking_changes": ranking_changes,
     }
-
-
-def _render_ranked_list(items: list[dict[str, Any]]) -> str:
-    """Render one compact ordered list."""
-    if not items:
-        return "<p>No listening history archived yet.</p>"
-    rows = "".join(
-        f"<li>{escape(str(item['name']))} <small>({item['plays']} plays)</small></li>"
-        for item in items
-    )
-    return f"<ol>{rows}</ol>"
 
 
 def _load_record(value: str) -> dict[str, Any]:

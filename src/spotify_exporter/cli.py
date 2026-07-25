@@ -12,15 +12,12 @@ from spotify_exporter.auth import (
     inspect_spotify_setup,
 )
 from spotify_exporter.core import (
-    DataType,
-    ExportFormat,
     ExportRequest,
-    OutputMode,
     SpotifyAuthenticationError,
     SpotifyExporterCore,
-    TimeRange,
 )
 from spotify_exporter.progress import ExportCancelled
+from spotify_exporter.request import DataType, ExportFormat, OutputMode, TimeRange
 
 
 def setup_logger() -> None:

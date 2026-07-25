@@ -1,8 +1,8 @@
 from collections.abc import Callable, Iterable
-from dataclasses import asdict, dataclass
+from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any
 
 import spotipy
 from loguru import logger
@@ -22,7 +22,14 @@ from spotify_exporter.fetcher import (
     fetch_top_items,
     iter_playlist_tracks,
 )
-from spotify_exporter.insights import generate_archive_reports
+from spotify_exporter.insight_models import (
+    ArchiveOverview,
+    ArchiveRecordPage,
+    ExportRunPage,
+    RecordSort,
+    RunChanges,
+)
+from spotify_exporter.insights import ArchiveInsights, generate_archive_reports
 from spotify_exporter.manifest import ExportManifest
 from spotify_exporter.progress import (
     CancellationToken,
@@ -31,40 +38,12 @@ from spotify_exporter.progress import (
     ProgressStage,
     emit_progress,
 )
+from spotify_exporter.request import ExportRequest
 from spotify_exporter.resume import ResumeDataset, ResumeError, load_resume_state
-
-ExportFormat = Literal["csv", "json", "both"]
-DataType = Literal[
-    "liked_songs",
-    "playlists",
-    "top_tracks",
-    "top_artists",
-    "recently_played",
-    "saved_albums",
-    "followed_artists",
-    "saved_shows",
-    "saved_episodes",
-    "saved_audiobooks",
-    "all",
-]
-TimeRange = Literal["short_term", "medium_term", "long_term"]
-OutputMode = Literal["timestamped", "fail", "overwrite", "resume"]
 
 
 class SpotifyAuthenticationError(RuntimeError):
     """Raised when a Spotify client cannot be authenticated."""
-
-
-@dataclass
-class ExportRequest:
-    """Parameters shared by every Spotify Exporter interface."""
-
-    data_type: DataType
-    format: ExportFormat
-    time_range: TimeRange = "medium_term"
-    out_dir: str = "exports"
-    output_mode: OutputMode = "timestamped"
-    archive_path: str | None = None
 
 
 class SpotifyExporterCore:
@@ -107,6 +86,41 @@ class SpotifyExporterCore:
     def is_authenticated(self) -> bool:
         """Return whether this core instance has an authenticated client."""
         return self.sp is not None
+
+    def archive_overview(self, archive_path: str) -> ArchiveOverview:
+        """Return typed local insights without contacting Spotify."""
+        with ArchiveInsights(Path(archive_path)) as insights:
+            return insights.overview()
+
+    def archive_records(
+        self,
+        archive_path: str,
+        *,
+        query: str = "",
+        dataset: str | None = None,
+        limit: int = 50,
+        offset: int = 0,
+        sort: RecordSort = "newest",
+    ) -> ArchiveRecordPage:
+        """Return one bounded page of local archive records."""
+        with ArchiveInsights(Path(archive_path)) as insights:
+            return insights.record_page(
+                query=query,
+                dataset=dataset,
+                limit=limit,
+                offset=offset,
+                sort=sort,
+            )
+
+    def archive_runs(self, archive_path: str, *, limit: int = 25, offset: int = 0) -> ExportRunPage:
+        """Return one bounded page of local export history."""
+        with ArchiveInsights(Path(archive_path)) as insights:
+            return insights.run_page(limit=limit, offset=offset)
+
+    def archive_run_changes(self, archive_path: str, run_id: str) -> RunChanges:
+        """Return typed changes for one local export run."""
+        with ArchiveInsights(Path(archive_path)) as insights:
+            return insights.run_changes(run_id)
 
     def execute_export(self, req: ExportRequest) -> list[str]:
         """Execute an export and return user-facing result messages."""

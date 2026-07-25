@@ -11,6 +11,8 @@
   button padding, and reserved space for complete combo-box labels.
 - Replaced raw optional archive paths in the native interfaces with an explicit local
   insights preference, a private default location, and an advanced custom-path mode.
+- Added typed, bounded archive overview, record-page, run-history, and change-query
+  interfaces to the shared core, including Unicode-aware local search.
 
 ## 0.3.0 - 2026-07-25
 

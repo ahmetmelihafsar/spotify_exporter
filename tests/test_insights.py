@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 
 from spotify_exporter.archive import ArchiveStore
+from spotify_exporter.core import SpotifyExporterCore
 from spotify_exporter.insights import ArchiveInsights, generate_archive_reports
 
 
@@ -85,6 +86,15 @@ def test_insights_compare_snapshots_and_treat_recent_plays_as_append_only(tmp_pa
     )
     summary = insights.summary()
     search_results = insights.search("updated", dataset="liked_songs")
+    overview = insights.overview()
+    record_page = insights.record_page(
+        query="UPDATED",
+        dataset="liked_songs",
+        limit=1,
+    )
+    bounded_page = insights.record_page(limit=999, offset=-10)
+    run_page = insights.run_page(limit=1)
+    typed_changes = insights.run_changes(second_run)
     insights.close()
 
     liked = comparison["datasets"]["liked_songs"]
@@ -101,6 +111,48 @@ def test_insights_compare_snapshots_and_treat_recent_plays_as_append_only(tmp_pa
     assert summary["listening"]["repeat_ratio"] == 0.5
     assert summary["listening"]["estimated_listening_hours"] == 2.0
     assert search_results[0]["record"]["name"] == "Updated"
+    assert overview.listening.total_plays == 2
+    assert len(overview.listening.plays_by_hour) == 24
+    assert [bucket.label for bucket in overview.listening.plays_by_weekday] == [
+        "Monday",
+        "Tuesday",
+        "Wednesday",
+        "Thursday",
+        "Friday",
+        "Saturday",
+        "Sunday",
+    ]
+    assert record_page.total == 1
+    assert record_page.items[0].record["name"] == "Updated"
+    assert "liked_songs" in record_page.datasets
+    assert bounded_page.limit == 200
+    assert bounded_page.offset == 0
+    assert run_page.total == 2
+    assert run_page.items[0].run_id == second_run
+    assert run_page.has_next
+    typed_liked = next(
+        changes for changes in typed_changes.datasets if changes.dataset == "liked_songs"
+    )
+    assert len(typed_liked.added) == 1
+    assert len(typed_liked.removed) == 1
+    typed_ranking = next(
+        changes for changes in typed_changes.datasets if changes.dataset == "top_tracks_medium_term"
+    )
+    assert typed_ranking.ranking_changes[0].before == 1
+    assert typed_ranking.ranking_changes[0].after == 2
+
+    core = SpotifyExporterCore()
+    assert core.archive_overview(str(archive_path)).listening.total_plays == 2
+    assert (
+        core.archive_records(
+            str(archive_path),
+            query="updated",
+            dataset="liked_songs",
+        ).total
+        == 1
+    )
+    assert core.archive_runs(str(archive_path), limit=1).items[0].run_id == second_run
+    assert core.archive_run_changes(str(archive_path), second_run).run_id == second_run
 
 
 def test_generate_archive_reports_writes_json_and_standalone_html(tmp_path) -> None:

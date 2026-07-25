@@ -38,16 +38,10 @@ from spotify_exporter.auth import (
     inspect_spotify_setup,
     save_spotify_client_id,
 )
-from spotify_exporter.core import (
-    DataType,
-    ExportFormat,
-    ExportRequest,
-    OutputMode,
-    SpotifyExporterCore,
-    TimeRange,
-)
+from spotify_exporter.core import ExportRequest, SpotifyExporterCore
 from spotify_exporter.local_files import open_local_directory
 from spotify_exporter.progress import CancellationToken, ExportCancelled, ExportProgress
+from spotify_exporter.request import DataType, ExportFormat, OutputMode, TimeRange
 
 APP_STYLESHEET = """
 QMainWindow, QWidget {

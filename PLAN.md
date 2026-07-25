@@ -94,7 +94,7 @@ core.
   - use the private per-user archive path by default;
   - keep custom archive paths available as an advanced choice;
   - explain that analysis remains local and that archives contain personal data.
-- [ ] Add typed archive insight queries:
+- [x] Add typed archive insight queries:
   - publish typed overview, run-history, change, and record-page results;
   - support stable dataset filters and bounded pagination;
   - keep every read operation offline and read-only.
