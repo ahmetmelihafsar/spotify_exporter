@@ -36,6 +36,26 @@ def test_empty_data_does_not_create_files(tmp_path) -> None:
     assert not json_path.exists()
 
 
+def test_empty_overwrite_removes_stale_dataset_files(tmp_path) -> None:
+    csv_path = tmp_path / "records.csv"
+    json_path = tmp_path / "records.json"
+    csv_path.write_text("id\nold\n", encoding="utf-8")
+    json_path.write_text('[{"id":"old"}]\n', encoding="utf-8")
+
+    result = export_records(
+        [],
+        tmp_path / "records",
+        include_csv=True,
+        include_json=True,
+        overwrite=True,
+    )
+
+    assert result.records == 0
+    assert result.files == []
+    assert not csv_path.exists()
+    assert not json_path.exists()
+
+
 def test_export_refuses_implicit_overwrite_and_leaves_no_temporary_file(tmp_path) -> None:
     json_path = tmp_path / "tracks.json"
     json_path.write_text('[{"name": "old"}]\n', encoding="utf-8")

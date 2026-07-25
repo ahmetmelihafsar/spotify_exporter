@@ -21,6 +21,8 @@
   local archive summary, search, dashboard, and guarded privacy endpoints.
 - Added published schema contracts, synthetic fixtures, SQLite schema guards, native
   desktop packaging, and tag-driven cross-platform GitHub Releases.
+- Fixed overwrite exports so an empty result removes stale dataset files instead of
+  presenting data from an earlier run as current.
 
 ## 0.2.0 - 2026-07-25
 

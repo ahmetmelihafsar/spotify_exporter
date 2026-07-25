@@ -201,6 +201,9 @@ def export_records(
             count += 1
 
         if count == 0:
+            if overwrite:
+                for destination in destinations:
+                    destination.unlink(missing_ok=True)
             return DatasetExportResult(records=0, files=[])
 
         if json_file is not None:
