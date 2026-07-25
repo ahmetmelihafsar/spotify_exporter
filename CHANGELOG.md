@@ -19,6 +19,8 @@
   artists, hour and weekday charts, and complete textual equivalents for every value.
 - Added a private archive browser with Unicode-aware search, dataset and sort filters,
   bounded pagination, resilient record labels, and an on-selection JSON detail view.
+- Added paginated local export history with completed and partial statuses, per-dataset
+  additions/removals/updates, rank movement, and explicit recent-play append-only context.
 
 ## 0.3.0 - 2026-07-25
 

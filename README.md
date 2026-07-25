@@ -178,7 +178,9 @@ on the device and the empty state links directly back to Export. Overview loads 
 background and shows archive counts, estimated listening time, repeat ratio, top tracks
 and artists, and local hour/weekday charts with visible text equivalents. Browse provides
 Unicode-aware local search, dataset and sort filters, 25-record pages, and a readable
-normalized JSON detail only when a result is selected.
+normalized JSON detail only when a result is selected. Changes lists completed and
+partial export runs, compares each dataset with its preceding snapshot, and explains
+that recent-play history is append-only.
 
 ### Web API
 

@@ -21,6 +21,14 @@ class RecordPageRequest:
     sort: RecordSort = "newest"
 
 
+@dataclass(frozen=True, slots=True)
+class RunPageRequest:
+    """One bounded export-history request."""
+
+    limit: int = 25
+    offset: int = 0
+
+
 class OverviewWorker(QThread):
     """Load one archive overview without blocking the Qt event loop."""
 
@@ -78,3 +86,68 @@ class RecordPageWorker(QThread):
             self.failed.emit(str(exc))
             return
         self.loaded.emit(page)
+
+
+class RunPageWorker(QThread):
+    """Load one bounded export-run page without blocking Qt."""
+
+    loaded = Signal(object)
+    failed = Signal(str)
+
+    def __init__(
+        self,
+        core: SpotifyExporterCore,
+        archive_path: Path,
+        request: RunPageRequest,
+    ) -> None:
+        """Store the common-core history query."""
+        super().__init__()
+        self.core = core
+        self.archive_path = archive_path
+        self.request = request
+
+    def run(self) -> None:
+        """Read a typed run page on a background thread."""
+        try:
+            page = self.core.archive_runs(
+                str(self.archive_path),
+                limit=self.request.limit,
+                offset=self.request.offset,
+            )
+        except Exception as exc:
+            logger.exception("Could not load local export history")
+            self.failed.emit(str(exc))
+            return
+        self.loaded.emit(page)
+
+
+class RunChangesWorker(QThread):
+    """Load typed changes for one archived export run."""
+
+    loaded = Signal(object)
+    failed = Signal(str)
+
+    def __init__(
+        self,
+        core: SpotifyExporterCore,
+        archive_path: Path,
+        run_id: str,
+    ) -> None:
+        """Store the common-core comparison query."""
+        super().__init__()
+        self.core = core
+        self.archive_path = archive_path
+        self.run_id = run_id
+
+    def run(self) -> None:
+        """Compare one run with preceding local snapshots."""
+        try:
+            changes = self.core.archive_run_changes(
+                str(self.archive_path),
+                self.run_id,
+            )
+        except Exception as exc:
+            logger.exception("Could not load local export changes")
+            self.failed.emit(str(exc))
+            return
+        self.loaded.emit(changes)

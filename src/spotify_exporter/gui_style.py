@@ -34,6 +34,13 @@ QLabel#insightsStatus {
     color: #bceacb;
     padding: 9px 11px;
 }
+QLabel#insightsNote {
+    background: #20231d;
+    border: 1px solid #4a4d36;
+    border-radius: 7px;
+    color: #e2dfb0;
+    padding: 7px 9px;
+}
 QFrame#metricCard {
     background: #1b1f1c;
     border: 1px solid #314036;
@@ -108,7 +115,7 @@ QTextEdit {
     selection-background-color: #1ed760;
     selection-color: #000000;
 }
-QTableWidget {
+QTableWidget, QTreeWidget {
     alternate-background-color: #181818;
     background: #111111;
     border: 1px solid #303030;
@@ -117,6 +124,9 @@ QTableWidget {
     gridline-color: #303030;
     selection-background-color: #255b38;
     selection-color: #ffffff;
+}
+QTreeWidget::item {
+    min-height: 24px;
 }
 QHeaderView::section {
     background: #222222;

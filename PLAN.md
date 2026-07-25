@@ -110,7 +110,7 @@ core.
   - offer dataset filtering, bounded search, pagination, and sorting;
   - show a readable record detail view without logging personal data;
   - handle empty and unknown fields without breaking the table.
-- [ ] Add export history and change inspection:
+- [x] Add export history and change inspection:
   - show completed and partial runs in chronological order;
   - expose per-dataset added, removed, updated, and rank-movement details;
   - make Spotify's recent-play append-only behavior explicit.

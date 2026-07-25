@@ -14,13 +14,22 @@ from PySide6.QtWidgets import (
 
 from spotify_exporter.core import SpotifyExporterCore
 from spotify_exporter.gui_browser import ArchiveBrowserPanel
+from spotify_exporter.gui_history import ExportHistoryPanel
 from spotify_exporter.gui_overview import OverviewPanel
 from spotify_exporter.gui_workers import (
     OverviewWorker,
     RecordPageRequest,
     RecordPageWorker,
+    RunChangesWorker,
+    RunPageRequest,
+    RunPageWorker,
 )
-from spotify_exporter.insight_models import ArchiveOverview, ArchiveRecordPage
+from spotify_exporter.insight_models import (
+    ArchiveOverview,
+    ArchiveRecordPage,
+    ExportRunPage,
+    RunChanges,
+)
 
 
 class InsightsWorkspace(QWidget):
@@ -38,6 +47,8 @@ class InsightsWorkspace(QWidget):
         self.loaded_path: Path | None = None
         self.overview_worker: OverviewWorker | None = None
         self.browse_worker: RecordPageWorker | None = None
+        self.run_worker: RunPageWorker | None = None
+        self.changes_worker: RunChangesWorker | None = None
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(4, 8, 4, 4)
@@ -73,10 +84,9 @@ class InsightsWorkspace(QWidget):
         self.overview_page = OverviewPanel()
         self.browse_page = ArchiveBrowserPanel()
         self.browse_page.page_requested.connect(self._request_record_page)
-        self.changes_page, self.changes_message = self._empty_page(
-            "Export changes",
-            "Compare archived runs and review additions, removals, and rank movement.",
-        )
+        self.changes_page = ExportHistoryPanel()
+        self.changes_page.run_page_requested.connect(self._request_run_page)
+        self.changes_page.changes_requested.connect(self._request_run_changes)
         self.section_tabs.addTab(self.overview_page, "Overview")
         self.section_tabs.addTab(self.browse_page, "Browse")
         self.section_tabs.addTab(self.changes_page, "Changes")
@@ -101,6 +111,7 @@ class InsightsWorkspace(QWidget):
         if path_changed:
             self.loaded_path = None
             self.browse_page.clear("Loading the selected local archive…")
+            self.changes_page.clear("Loading the selected local archive…")
         archive_exists = path is not None and path.is_file()
         self.refresh_button.setEnabled(archive_exists)
         if archive_exists:
@@ -123,12 +134,18 @@ class InsightsWorkspace(QWidget):
             "Your overview will appear after an export builds local history."
         )
         self.browse_page.clear("Run an export with Local Insights enabled to browse records.")
+        self.changes_page.clear(
+            "Run an export with Local Insights enabled to inspect change history."
+        )
 
     def refresh_if_needed(self) -> None:
         """Load a newly selected archive once when Insights becomes visible."""
         if self.section_tabs.currentWidget() is self.browse_page:
             if self.browse_page.current_page is None:
                 self.browse_page.search()
+        elif self.section_tabs.currentWidget() is self.changes_page:
+            if self.changes_page.current_page is None:
+                self.changes_page.request_first_page()
         elif self.loaded_path != self.archive_path:
             self._request_refresh()
 
@@ -136,6 +153,9 @@ class InsightsWorkspace(QWidget):
         """Refresh the visible insight destination."""
         if self.section_tabs.currentWidget() is self.browse_page:
             self.browse_page.search()
+            return
+        if self.section_tabs.currentWidget() is self.changes_page:
+            self.changes_page.request_first_page()
             return
         self._request_refresh()
 
@@ -146,6 +166,11 @@ class InsightsWorkspace(QWidget):
             and self.browse_page.current_page is None
         ):
             self.browse_page.search()
+        if (
+            self.section_tabs.widget(index) is self.changes_page
+            and self.changes_page.current_page is None
+        ):
+            self.changes_page.request_first_page()
 
     def _request_refresh(self) -> None:
         """Request insight loading only for an existing local archive."""
@@ -184,6 +209,42 @@ class InsightsWorkspace(QWidget):
         self.browse_worker.finished.connect(self._browse_finished)
         self.browse_worker.start()
 
+    def _request_run_page(self, result: object) -> None:
+        """Run one bounded export-history request through the core."""
+        if not isinstance(result, RunPageRequest):
+            self.changes_page.set_run_error("The history view produced an unexpected request.")
+            return
+        if (
+            self.archive_path is None
+            or not self.archive_path.is_file()
+            or self.run_worker is not None
+        ):
+            return
+        self.refresh_button.setEnabled(False)
+        self.changes_page.set_runs_loading()
+        self.refresh_requested.emit(str(self.archive_path))
+        self.run_worker = RunPageWorker(self.core, self.archive_path, result)
+        self.run_worker.loaded.connect(self._show_run_page)
+        self.run_worker.failed.connect(self.changes_page.set_run_error)
+        self.run_worker.finished.connect(self._run_page_finished)
+        self.run_worker.start()
+
+    def _request_run_changes(self, run_id: str) -> None:
+        """Compare one selected local run on a background thread."""
+        if (
+            self.archive_path is None
+            or not self.archive_path.is_file()
+            or self.changes_worker is not None
+        ):
+            return
+        self.refresh_button.setEnabled(False)
+        self.changes_page.set_changes_loading()
+        self.changes_worker = RunChangesWorker(self.core, self.archive_path, run_id)
+        self.changes_worker.loaded.connect(self._show_run_changes)
+        self.changes_worker.failed.connect(self.changes_page.set_changes_error)
+        self.changes_worker.finished.connect(self._run_changes_finished)
+        self.changes_worker.start()
+
     def _show_record_page(self, result: object) -> None:
         """Render a typed browser page returned by the core."""
         if not isinstance(result, ArchiveRecordPage):
@@ -194,6 +255,30 @@ class InsightsWorkspace(QWidget):
     def _browse_finished(self) -> None:
         """Restore browser controls after a background page read."""
         self.browse_worker = None
+        self._update_refresh_button()
+
+    def _show_run_page(self, result: object) -> None:
+        """Render a typed export-history page."""
+        if not isinstance(result, ExportRunPage):
+            self.changes_page.set_run_error("The archive returned an unexpected run page.")
+            return
+        self.changes_page.set_run_page(result)
+
+    def _show_run_changes(self, result: object) -> None:
+        """Render typed changes for the selected export run."""
+        if not isinstance(result, RunChanges):
+            self.changes_page.set_changes_error("The archive returned an unexpected comparison.")
+            return
+        self.changes_page.set_changes(result)
+
+    def _run_page_finished(self) -> None:
+        """Restore controls after loading export history."""
+        self.run_worker = None
+        self._update_refresh_button()
+
+    def _run_changes_finished(self) -> None:
+        """Restore controls after comparing a run."""
+        self.changes_worker = None
         self._update_refresh_button()
 
     def _show_overview(self, result: object) -> None:
@@ -222,21 +307,6 @@ class InsightsWorkspace(QWidget):
             and self.archive_path.is_file()
             and self.overview_worker is None
             and self.browse_worker is None
+            and self.run_worker is None
+            and self.changes_worker is None
         )
-
-    @staticmethod
-    def _empty_page(title: str, message: str) -> tuple[QWidget, QLabel]:
-        """Create one keyboard-neutral empty state with semantic text."""
-        page = QWidget()
-        layout = QVBoxLayout(page)
-        layout.addStretch()
-        heading = QLabel(title)
-        heading.setObjectName("emptyStateTitle")
-        body = QLabel(message)
-        body.setObjectName("mutedText")
-        body.setWordWrap(True)
-        body.setAccessibleName(f"{title} status")
-        layout.addWidget(heading)
-        layout.addWidget(body)
-        layout.addStretch()
-        return page, body

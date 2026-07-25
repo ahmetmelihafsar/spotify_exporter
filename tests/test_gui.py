@@ -219,6 +219,124 @@ def test_gui_archive_browser_searches_paginates_and_shows_local_detail(
     assert "Björk Session" not in app.log_output.toPlainText()
 
 
+def test_gui_export_history_paginates_and_explains_typed_changes(app, qtbot, tmp_path):
+    archive_path = tmp_path / "history.sqlite3"
+    archive = ArchiveStore(archive_path)
+    for index in range(24):
+        run_id = archive.begin_run({"dummy": index}, f"exports/{index}")
+        archive.finish_run(run_id, "completed")
+
+    first_run = archive.begin_run({}, "exports/first")
+    list(
+        archive.capture_dataset(
+            first_run,
+            "liked_songs",
+            [
+                {"id": "kept", "name": "Original"},
+                {"id": "removed", "name": "Removed Song"},
+            ],
+        )
+    )
+    list(
+        archive.capture_dataset(
+            first_run,
+            "top_tracks_medium_term",
+            [{"id": "ranked", "name": "Ranked Song", "rank": 1}],
+        )
+    )
+    list(
+        archive.capture_dataset(
+            first_run,
+            "recently_played",
+            [
+                {
+                    "played_at": "2026-07-20T09:00:00Z",
+                    "track_id": "kept",
+                    "track_name": "Original",
+                }
+            ],
+        )
+    )
+    archive.finish_run(first_run, "completed")
+
+    second_run = archive.begin_run({}, "exports/second")
+    list(
+        archive.capture_dataset(
+            second_run,
+            "liked_songs",
+            [
+                {"id": "kept", "name": "Updated"},
+                {"id": "added", "name": "Added Song"},
+            ],
+        )
+    )
+    list(
+        archive.capture_dataset(
+            second_run,
+            "top_tracks_medium_term",
+            [{"id": "ranked", "name": "Ranked Song", "rank": 2}],
+        )
+    )
+    list(
+        archive.capture_dataset(
+            second_run,
+            "recently_played",
+            [
+                {
+                    "played_at": "2026-07-21T10:00:00Z",
+                    "track_id": "added",
+                    "track_name": "Added Song",
+                }
+            ],
+        )
+    )
+    archive.finish_run(second_run, "partial")
+    archive.close()
+
+    app.show()
+    app.archive_mode_combo.setCurrentIndex(2)
+    app.archive_path_input.setText(str(archive_path))
+    app.workspace_tabs.setCurrentWidget(app.insights_workspace)
+    qtbot.waitUntil(lambda: app.insights_workspace.overview_worker is None)
+    history = app.insights_workspace.changes_page
+    app.insights_workspace.section_tabs.setCurrentWidget(history)
+    qtbot.waitUntil(
+        lambda: app.insights_workspace.run_worker is None
+        and app.insights_workspace.changes_worker is None
+    )
+
+    assert history.current_page is not None
+    assert history.current_page.total == 26
+    assert history.run_table.rowCount() == 25
+    assert history.run_table.item(0, 1).text() == "Partial"
+    assert history.run_status.text() == "1–25 of 26 runs"
+    assert history.next_button.isEnabled()
+    datasets = {
+        history.change_tree.topLevelItem(index).text(0): history.change_tree.topLevelItem(index)
+        for index in range(history.change_tree.topLevelItemCount())
+    }
+    assert "1 added · 1 removed · 1 updated" in datasets["Liked Songs"].text(1)
+    assert "1 rank moves" in datasets["Top Tracks Medium Term"].text(1)
+    assert "1 added · 0 removed" in datasets["Recently Played (append-only)"].text(1)
+    assert "append-only" in history.append_only_note.text().lower()
+    updated_item = next(
+        datasets["Liked Songs"].child(index)
+        for index in range(datasets["Liked Songs"].childCount())
+        if datasets["Liked Songs"].child(index).text(1) == "Updated"
+    )
+    assert 'name="Original"' in updated_item.text(2)
+    assert 'name="Updated"' in updated_item.text(3)
+
+    qtbot.mouseClick(history.next_button, Qt.MouseButton.LeftButton)
+    qtbot.waitUntil(
+        lambda: app.insights_workspace.run_worker is None
+        and app.insights_workspace.changes_worker is None
+    )
+    assert history.run_table.rowCount() == 1
+    assert history.run_status.text() == "26–26 of 26 runs"
+    assert history.previous_button.isEnabled()
+
+
 def test_gui_keyboard_focus_reaches_export_combos(app, qtbot):
     app.show()
     app.client_id_input.setFocus()
