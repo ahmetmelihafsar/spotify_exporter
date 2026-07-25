@@ -97,5 +97,6 @@ def _render_listening_coverage(listening: dict[str, Any]) -> str:
         f"{escape(str(first))} to {escape(str(latest))}. Spotify Recently Played "
         "returns at most 50 events per request, so this is not a complete multi-month "
         "listening history. Later exports append newly observed plays; the export time "
-        "range applies to Spotify Top Tracks and Top Artists.</small></p>"
+        "range applies to Spotify Top Tracks and Top Artists. Estimated hours sum full "
+        "track durations because Spotify does not report listened seconds.</small></p>"
     )

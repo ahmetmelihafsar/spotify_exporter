@@ -297,7 +297,8 @@ def _coverage_text(listening: ListeningOverview) -> str:
         "This is not a complete multi-month listening history: Spotify Recently "
         "Played returns at most 50 events per request, and later exports append newly "
         "observed plays. The Export time range applies to Spotify Top Tracks and Top "
-        "Artists—not to this overview."
+        "Artists—not to this overview. Estimated hours sum full track durations because "
+        "Spotify does not report how many seconds of each play were heard."
     )
 
 

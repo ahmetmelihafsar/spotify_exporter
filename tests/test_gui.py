@@ -162,6 +162,7 @@ def test_gui_insights_loads_metrics_and_accessible_chart_values(app, qtbot, tmp_
     assert "Based on 2 play events observed" in overview.coverage_note.text()
     assert "at most 50 events per request" in overview.coverage_note.text()
     assert "not a complete multi-month listening history" in overview.coverage_note.text()
+    assert "sum full track durations" in overview.coverage_note.text()
     assert overview.content_page.horizontalScrollBar().maximum() == 0
     assert overview.content_page.widget().width() <= overview.content_page.viewport().width()
     assert overview.stack.currentWidget() is overview.content_page

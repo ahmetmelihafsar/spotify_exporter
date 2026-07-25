@@ -1,5 +1,6 @@
 """Generate sanitized desktop tutorial screenshots from synthetic local data."""
 
+import sqlite3
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -215,6 +216,43 @@ def _build_demo_archive(path: Path) -> None:
     )
     archive.finish_run(second_run, "partial")
     archive.close()
+    _stabilize_demo_timestamps(path)
+
+
+def _stabilize_demo_timestamps(path: Path) -> None:
+    """Replace runtime archive timestamps so repeated captures are byte-stable."""
+    with sqlite3.connect(path) as connection:
+        connection.execute(
+            """
+            UPDATE export_runs
+            SET started_at = CASE output_directory
+                WHEN 'demo-exports/first' THEN '2026-07-25T10:00:00Z'
+                ELSE '2026-07-25T10:15:00Z'
+            END,
+            completed_at = CASE output_directory
+                WHEN 'demo-exports/first' THEN '2026-07-25T10:01:00Z'
+                ELSE '2026-07-25T10:16:00Z'
+            END
+            """
+        )
+        first_run = connection.execute(
+            """
+            SELECT run_id FROM export_runs
+            WHERE output_directory = 'demo-exports/first'
+            """
+        ).fetchone()
+        assert first_run is not None
+        connection.execute(
+            """
+            UPDATE archive_records
+            SET first_seen_at = '2026-07-25T10:00:00Z',
+                last_seen_at = CASE
+                    WHEN last_run_id = ? THEN '2026-07-25T10:00:00Z'
+                    ELSE '2026-07-25T10:15:00Z'
+                END
+            """,
+            (first_run[0],),
+        )
 
 
 def _capture_dataset(

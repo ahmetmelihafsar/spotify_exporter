@@ -6,8 +6,8 @@
   nested tree with a flat screen-reader-friendly table and loading comparisons only
   after an export run is explicitly selected.
 - Clarified Overview accuracy with the exact observed play window, Spotify's
-  50-event Recently Played request limit, the separate Top Items time range, and an
-  explicit note that collection counts can overlap.
+  50-event Recently Played request limit, full-track-duration listening estimate, the
+  separate Top Items time range, and an explicit note that collection counts can overlap.
 - Reworked Browse around user-facing collections and items, added item-type and
   Spotify-link filters, replaced raw JSON with readable details, and added a validated
   **Open in Spotify** action.

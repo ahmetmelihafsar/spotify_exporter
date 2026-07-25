@@ -124,9 +124,10 @@ the background; **Refresh** recalculates the visible section. Overview shows:
 Spotify's Recently Played endpoint returns at most 50 events per request. Overview is
 therefore an accumulating view of events the exporter has observed, not a retroactive
 multi-month listening history. **Time Range** affects Spotify Top Tracks and Top Artists,
-not Overview. Every chart includes visible values and screen-reader descriptions. The
-page scrolls vertically inside the existing window and does not require horizontal page
-scrolling.
+not Overview. Estimated hours sum the full duration of each observed track because the
+Recently Played response does not include the number of seconds actually heard. Every
+chart includes visible values and screen-reader descriptions. The page scrolls vertically
+inside the existing window and does not require horizontal page scrolling.
 
 ![Browse workspace with collection, item-type, link, and sort filters plus readable item details](screenshots/06-insights-browse.png)
 
