@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Added a screenshot-led desktop tutorial and a visual preview to the project README.
+- Added documentation checks that guard the expected screenshot set, format, dimensions,
+  size, and tutorial references.
+- Improved desktop keyboard navigation and screen-reader context with an explicit focus
+  order, focusable controls, accessible names, and accessible descriptions.
+
 ## 0.3.0 - 2026-07-25
 
 - Added recent plays, saved albums, followed artists, saved shows, saved episodes, and

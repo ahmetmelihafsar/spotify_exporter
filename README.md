@@ -4,6 +4,15 @@ A multi-interface Python application for exporting Spotify library and listening
 CSV and JSON. Its CLI, terminal UI, native GUI, and local Web API all use the same core
 engine.
 
+## Desktop preview
+
+![Spotify Exporter desktop app configured to export every dataset as CSV and JSON](docs/screenshots/03-configure-export.png)
+
+The desktop app keeps setup, export choices, privacy controls, and live progress in one
+keyboard-accessible window. Follow the
+[illustrated desktop tutorial](docs/GUI_TUTORIAL.md) for installation, Spotify setup,
+the first export, and output management.
+
 ## Features
 
 - Export liked songs.

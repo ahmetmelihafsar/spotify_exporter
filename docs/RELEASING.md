@@ -12,6 +12,23 @@ PyInstaller writes an onedir application under `dist/`. On macOS this additional
 creates `dist/Spotify Exporter.app`. The local build is unsigned unless it is signed
 separately with an Apple Developer ID certificate.
 
+## Desktop documentation screenshots
+
+When the desktop workflow or visual layout changes:
+
+1. Build and launch the packaged application instead of a source-only window.
+2. Recreate the four documented states in `docs/screenshots/`:
+   `01-spotify-connection.png`, `02-choose-data.png`,
+   `03-configure-export.png`, and `04-export-complete.png`.
+3. Replace the real Client ID with `your-client-id-from-spotify` in the visible field
+   without saving it. Do not show account names, library records, tokens, or other
+   personal data.
+4. Keep screenshots at 800 by 768 pixels and visually inspect every image.
+5. Run `uv run pytest -q tests/test_documentation.py`.
+
+The final success example should use a dataset that returns no personal records. The
+checked-in tutorial explains that all visible values are sanitized.
+
 ## Tagged releases
 
 1. Update `project.version`, `CHANGELOG.md`, and the version in
