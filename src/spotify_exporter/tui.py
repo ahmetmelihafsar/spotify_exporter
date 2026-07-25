@@ -1,5 +1,6 @@
 import webbrowser
 from pathlib import Path
+from typing import cast
 
 from textual import work
 from textual.app import App, ComposeResult
@@ -7,7 +8,12 @@ from textual.containers import Vertical, VerticalScroll
 from textual.widgets import Button, Collapsible, Footer, Header, Input, Log, Select, Static
 from textual.worker import get_current_worker
 
-from spotify_exporter.archive import default_archive_path, delete_archive
+from spotify_exporter.archive import (
+    ArchiveMode,
+    default_archive_path,
+    delete_archive,
+    resolve_archive_path,
+)
 from spotify_exporter.auth import (
     SPOTIFY_DASHBOARD_URL,
     SpotifySetupError,
@@ -47,6 +53,10 @@ class SpotifyExporterTUI(App[None]):
         height: 1fr;
         border: solid green;
         margin-top: 1;
+    }
+
+    .hidden {
+        display: none;
     }
     """
 
@@ -126,10 +136,24 @@ class SpotifyExporterTUI(App[None]):
                 value="timestamped",
             )
 
-            yield Static("SQLite Archive (optional path):")
+            yield Static("Local Insights History:")
+            yield Select(
+                [
+                    ("Off — export files only", "disabled"),
+                    ("Private on-device history", "private"),
+                    ("Custom archive location", "custom"),
+                ],
+                id="select_archive_mode",
+                value="disabled",
+            )
+            yield Static(
+                "Optional and stored only on this device. Archives contain personal data.",
+                id="archive-privacy-note",
+            )
             yield Input(
-                placeholder="Leave empty to disable persistent history",
+                placeholder="Path to a private SQLite archive",
                 id="input_archive_path",
+                classes="hidden",
             )
             yield Button("Open Output Folder", id="btn_open_output")
             yield Button("Delete SQLite Archive", id="btn_delete_archive")
@@ -182,6 +206,13 @@ class SpotifyExporterTUI(App[None]):
         log_widget = self.query_one("#log-view", Log)
         log_widget.write_line(message)
 
+    def on_select_changed(self, event: Select.Changed) -> None:
+        """Reveal the advanced archive path only for the custom mode."""
+        if event.select.id != "select_archive_mode":
+            return
+        archive_input = self.query_one("#input_archive_path", Input)
+        archive_input.set_class(event.value != "custom", "hidden")
+
     def on_button_pressed(self, event: Button.Pressed) -> None:
         if event.button.id == "btn_dashboard":
             webbrowser.open(SPOTIFY_DASHBOARD_URL)
@@ -228,8 +259,17 @@ class SpotifyExporterTUI(App[None]):
                     "Wait for the active export to finish before deleting its archive."
                 )
                 return
-            archive_text = self.query_one("#input_archive_path", Input).value.strip()
-            archive_path = Path(archive_text) if archive_text else default_archive_path()
+            archive_mode = cast(
+                ArchiveMode,
+                self.query_one("#select_archive_mode", Select).value,
+            )
+            archive_text = self.query_one("#input_archive_path", Input).value
+            try:
+                archive_path = resolve_archive_path(archive_mode, archive_text)
+            except ValueError as exc:
+                self.log_message(str(exc))
+                return
+            archive_path = archive_path or default_archive_path()
             if self.pending_archive_delete != archive_path:
                 self.pending_archive_delete = archive_path
                 self.log_message(
@@ -260,6 +300,7 @@ class SpotifyExporterTUI(App[None]):
             format_sel = self.query_one("#select_format", Select)
             time_range_sel = self.query_one("#select_time_range", Select)
             output_mode_sel = self.query_one("#select_output_mode", Select)
+            archive_mode_sel = self.query_one("#select_archive_mode", Select)
             out_input = self.query_one("#input_out_dir", Input)
             archive_input = self.query_one("#input_archive_path", Input)
 
@@ -268,7 +309,13 @@ class SpotifyExporterTUI(App[None]):
             time_range_val = time_range_sel.value
             output_mode_val = output_mode_sel.value
             out_val = out_input.value
-            archive_val = archive_input.value.strip() or None
+            archive_mode = cast(ArchiveMode, archive_mode_sel.value)
+            try:
+                archive_path = resolve_archive_path(archive_mode, archive_input.value)
+            except ValueError as exc:
+                self.log_message(str(exc))
+                return
+            archive_val = str(archive_path) if archive_path is not None else None
 
             if not data_val:
                 self.log_message("Please select a data type!")

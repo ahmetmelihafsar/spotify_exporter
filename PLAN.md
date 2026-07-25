@@ -89,7 +89,7 @@ Each package is independently testable and should land in its own commit. Native
 interfaces remain presentation layers; archive reading and analysis stay in the shared
 core.
 
-- [ ] Simplify local insights setup:
+- [x] Simplify local insights setup:
   - replace the technical empty archive-path requirement with an explicit opt-in;
   - use the private per-user archive path by default;
   - keep custom archive paths available as an advanced choice;

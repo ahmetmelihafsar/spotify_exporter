@@ -14,6 +14,7 @@ from uuid import uuid4
 from platformdirs import user_data_path
 
 ArchiveRunStatus = Literal["running", "completed", "partial", "failed", "cancelled"]
+ArchiveMode = Literal["disabled", "private", "custom"]
 ARCHIVE_SCHEMA_VERSION = 1
 
 
@@ -24,6 +25,18 @@ class ArchiveSchemaError(RuntimeError):
 def default_archive_path() -> Path:
     """Return the operating-system appropriate persistent archive path."""
     return user_data_path("spotify-exporter") / "spotify-archive.sqlite3"
+
+
+def resolve_archive_path(mode: ArchiveMode, custom_path: str = "") -> Path | None:
+    """Resolve an explicit local-history preference to an archive path."""
+    if mode == "disabled":
+        return None
+    if mode == "private":
+        return default_archive_path()
+    normalized_path = custom_path.strip()
+    if not normalized_path:
+        raise ValueError("Choose a custom archive location before exporting.")
+    return Path(normalized_path).expanduser()
 
 
 def record_key(dataset: str, record: dict[str, Any]) -> str:

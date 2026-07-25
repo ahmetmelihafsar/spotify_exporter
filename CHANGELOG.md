@@ -9,6 +9,8 @@
   order, focusable controls, accessible names, and accessible descriptions.
 - Fixed desktop controls overlapping at narrow window sizes, reduced excessive input and
   button padding, and reserved space for complete combo-box labels.
+- Replaced raw optional archive paths in the native interfaces with an explicit local
+  insights preference, a private default location, and an advanced custom-path mode.
 
 ## 0.3.0 - 2026-07-25
 

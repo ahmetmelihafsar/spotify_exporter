@@ -170,6 +170,9 @@ uv run --extra gui spotify-gui
 
 Exports run on a background Qt thread so the window remains responsive. The progress log
 updates while playlist data is fetched, and **Cancel** stops at the next safe checkpoint.
+**Local Insights** is off by default; choose **Private on-device history** to build a
+private archive in the operating system's application-data directory, or select the
+advanced custom-location mode.
 
 ### Web API
 

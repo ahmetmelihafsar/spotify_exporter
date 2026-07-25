@@ -51,13 +51,16 @@ def test_gui_defaults(app):
     assert app.out_dir_input.text() == "exports"
     assert app.output_mode_combo.currentText() == "New timestamped folder"
     assert app.output_mode_combo.currentData() == "timestamped"
+    assert app.archive_mode_combo.currentData() == "disabled"
     assert app.archive_path_input.text() == ""
+    assert not app.archive_path_input.isVisible()
     assert not app.cancel_btn.isEnabled()
     assert "Client Secret" in app.setup_note.text()
     assert app.dashboard_btn.text() == "Open Spotify Dashboard"
     assert app.client_id_input.accessibleName() == "Spotify Client ID"
     assert app.data_combo.accessibleName() == "Data Type"
     assert app.format_combo.accessibleName() == "Export Format"
+    assert app.archive_mode_combo.accessibleName() == "Local Insights"
     assert app.log_output.accessibleName() == "Activity Log"
 
 
@@ -75,7 +78,7 @@ def test_gui_keyboard_focus_reaches_export_combos(app, qtbot):
         app.time_range_combo,
         app.out_dir_input,
         app.output_mode_combo,
-        app.archive_path_input,
+        app.archive_mode_combo,
         app.export_btn,
     ]
     for expected_widget in expected_focus_order:
@@ -114,6 +117,7 @@ def test_gui_controls_remain_compact_and_combo_text_has_room(app, qtbot):
         app.time_range_combo,
         app.out_dir_input,
         app.output_mode_combo,
+        app.archive_mode_combo,
         app.archive_path_input,
         app.save_setup_btn,
         app.dashboard_btn,
@@ -132,12 +136,34 @@ def test_gui_controls_remain_compact_and_combo_text_has_room(app, qtbot):
         app.format_combo,
         app.time_range_combo,
         app.output_mode_combo,
+        app.archive_mode_combo,
     ):
         metrics = QFontMetrics(combo.font())
         widest_label = max(
             metrics.horizontalAdvance(combo.itemText(index)) for index in range(combo.count())
         )
         assert combo.width() - widest_label >= 48
+
+
+def test_gui_local_insights_preferences(app, monkeypatch, tmp_path):
+    private_path = tmp_path / "private" / "spotify-archive.sqlite3"
+    monkeypatch.setattr("spotify_exporter.archive.default_archive_path", lambda: private_path)
+
+    assert app._selected_archive_path() is None
+
+    app.archive_mode_combo.setCurrentIndex(1)
+    assert app._selected_archive_path() == str(private_path)
+    assert not app.archive_path_input.isVisible()
+
+    app.show()
+    app.archive_mode_combo.setCurrentIndex(2)
+    assert app.archive_path_input.isVisible()
+    with pytest.raises(ValueError, match="Choose a custom archive location"):
+        app._selected_archive_path()
+
+    custom_path = tmp_path / "custom.sqlite3"
+    app.archive_path_input.setText(str(custom_path))
+    assert app._selected_archive_path() == str(custom_path)
 
 
 @patch("spotify_exporter.gui.save_spotify_client_id")

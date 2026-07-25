@@ -2,6 +2,7 @@ import json
 import os
 import sqlite3
 from contextlib import closing
+from pathlib import Path
 
 import pytest
 
@@ -10,6 +11,7 @@ from spotify_exporter.archive import (
     ArchiveStore,
     delete_archive,
     record_key,
+    resolve_archive_path,
 )
 
 
@@ -159,3 +161,20 @@ def test_archive_refuses_a_future_schema_version(tmp_path) -> None:
 
     with pytest.raises(ArchiveSchemaError, match="version 999 is unsupported"):
         ArchiveStore(archive_path)
+
+
+def test_archive_preference_resolves_disabled_private_and_custom_paths(
+    monkeypatch,
+    tmp_path,
+) -> None:
+    private_path = tmp_path / "private" / "spotify-archive.sqlite3"
+    monkeypatch.setattr("spotify_exporter.archive.default_archive_path", lambda: private_path)
+
+    assert resolve_archive_path("disabled") is None
+    assert resolve_archive_path("private") == private_path
+    assert resolve_archive_path("custom", " custom/archive.sqlite3 ") == Path(
+        "custom/archive.sqlite3"
+    )
+
+    with pytest.raises(ValueError, match="Choose a custom archive location"):
+        resolve_archive_path("custom")

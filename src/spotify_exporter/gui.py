@@ -22,7 +22,12 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from spotify_exporter.archive import default_archive_path, delete_archive
+from spotify_exporter.archive import (
+    ArchiveMode,
+    default_archive_path,
+    delete_archive,
+    resolve_archive_path,
+)
 from spotify_exporter.auth import (
     DEFAULT_REDIRECT_URI,
     SPOTIFY_DASHBOARD_URL,
@@ -305,10 +310,24 @@ class SpotifyExporterGUI(QMainWindow):
         form_layout.addWidget(QLabel("Output Mode:"), 1, 2)
         form_layout.addWidget(self.output_mode_combo, 1, 3)
 
+        self.archive_mode_combo = QComboBox()
+        for label, value in (
+            ("Off — export files only", "disabled"),
+            ("Private on-device history", "private"),
+            ("Custom archive location…", "custom"),
+        ):
+            self.archive_mode_combo.addItem(label, value)
+        self.archive_mode_combo.currentIndexChanged.connect(self._on_archive_mode_changed)
+        form_layout.addWidget(QLabel("Local Insights:"), 2, 2)
+        form_layout.addWidget(self.archive_mode_combo, 2, 3)
+
+        self.archive_location_label = QLabel("Archive Location:")
         self.archive_path_input = QLineEdit()
-        self.archive_path_input.setPlaceholderText("Optional SQLite archive path")
-        form_layout.addWidget(QLabel("SQLite Archive:"), 2, 2)
-        form_layout.addWidget(self.archive_path_input, 2, 3)
+        self.archive_path_input.setPlaceholderText("Path to a private SQLite archive")
+        self.archive_location_label.setVisible(False)
+        self.archive_path_input.setVisible(False)
+        form_layout.addWidget(self.archive_location_label, 3, 2)
+        form_layout.addWidget(self.archive_path_input, 3, 3)
 
         export_layout.addLayout(form_layout)
 
@@ -342,6 +361,25 @@ class SpotifyExporterGUI(QMainWindow):
         main_layout.addWidget(self.activity_group, 1)
         self._configure_accessibility()
 
+    def _archive_mode(self) -> ArchiveMode:
+        """Return the selected local-history preference."""
+        return cast(ArchiveMode, self.archive_mode_combo.currentData())
+
+    def _on_archive_mode_changed(self) -> None:
+        """Reveal the advanced path field only for a custom archive."""
+        custom_selected = self._archive_mode() == "custom"
+        self.archive_location_label.setVisible(custom_selected)
+        self.archive_path_input.setVisible(custom_selected)
+        minimum_size = self.minimumSizeHint().expandedTo(MINIMUM_WINDOW_SIZE)
+        self.setMinimumSize(minimum_size)
+        if self.height() < minimum_size.height():
+            self.resize(self.width(), minimum_size.height())
+
+    def _selected_archive_path(self) -> str | None:
+        """Resolve the current local-history controls for an export request."""
+        path = resolve_archive_path(self._archive_mode(), self.archive_path_input.text())
+        return str(path) if path is not None else None
+
     def _configure_accessibility(self) -> None:
         """Provide semantic labels and a deterministic keyboard focus order."""
         self.setup_status.setAccessibleName("Spotify setup status")
@@ -363,9 +401,13 @@ class SpotifyExporterGUI(QMainWindow):
         self.output_mode_combo.setAccessibleDescription(
             "How existing output files and interrupted exports are handled."
         )
+        self.archive_mode_combo.setAccessibleName("Local Insights")
+        self.archive_mode_combo.setAccessibleDescription(
+            "Choose whether exports build a private on-device history for insights."
+        )
         self.archive_path_input.setAccessibleName("SQLite Archive")
         self.archive_path_input.setAccessibleDescription(
-            "Optional local SQLite archive for history and incremental exports."
+            "Advanced custom location for the private SQLite archive."
         )
         self.log_output.setAccessibleName("Activity Log")
         self.log_output.setAccessibleDescription("Setup checks and export progress.")
@@ -381,6 +423,7 @@ class SpotifyExporterGUI(QMainWindow):
             self.time_range_combo,
             self.out_dir_input,
             self.output_mode_combo,
+            self.archive_mode_combo,
             self.archive_path_input,
             self.export_btn,
             self.cancel_btn,
@@ -399,7 +442,12 @@ class SpotifyExporterGUI(QMainWindow):
         time_range = cast(TimeRange, self.time_range_combo.currentData())
         out_dir = self.out_dir_input.text()
         output_mode = cast(OutputMode, self.output_mode_combo.currentData())
-        archive_path = self.archive_path_input.text().strip() or None
+        try:
+            archive_path = self._selected_archive_path()
+        except ValueError as exc:
+            self.append_log(str(exc))
+            self.archive_path_input.setFocus()
+            return
 
         req = ExportRequest(
             data_type=data_type,
@@ -492,8 +540,15 @@ class SpotifyExporterGUI(QMainWindow):
         if self.worker is not None:
             self.append_log("Wait for the active export to finish before deleting its archive.")
             return
-        archive_text = self.archive_path_input.text().strip()
-        archive_path = Path(archive_text) if archive_text else default_archive_path()
+        try:
+            archive_path = resolve_archive_path(
+                self._archive_mode(),
+                self.archive_path_input.text(),
+            )
+        except ValueError as exc:
+            self.append_log(str(exc))
+            return
+        archive_path = archive_path or default_archive_path()
         answer = QMessageBox.question(
             self,
             "Delete SQLite Archive",

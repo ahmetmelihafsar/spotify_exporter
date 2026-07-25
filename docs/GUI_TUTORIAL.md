@@ -76,8 +76,10 @@ private user cache.
 - **Replace existing files** publishes each completed file atomically.
 - **Resume interrupted export** continues only a compatible, incomplete run after
   verifying its manifest and existing files.
-- **SQLite Archive** is optional. When provided, it retains deduplicated local history
-  and enables comparisons and the offline insights dashboard.
+- **Local Insights** is off by default. Choose **Private on-device history** to retain
+  deduplicated history in the operating system's private application-data directory.
+- **Custom archive location** reveals the advanced SQLite path only when selected.
+  Either enabled mode supports comparisons and the offline insights dashboard.
 
 Archive files can contain private listening history. Keep them outside source control
 and do not share them unintentionally.
