@@ -13,6 +13,8 @@
   insights preference, a private default location, and an advanced custom-path mode.
 - Added typed, bounded archive overview, record-page, run-history, and change-query
   interfaces to the shared core, including Unicode-aware local search.
+- Added an accessible native Insights workspace with Overview, Browse, and Changes
+  destinations, local-only archive status, and a direct path back to Export.
 
 ## 0.3.0 - 2026-07-25
 

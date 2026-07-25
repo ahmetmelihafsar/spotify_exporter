@@ -172,7 +172,9 @@ Exports run on a background Qt thread so the window remains responsive. The prog
 updates while playlist data is fetched, and **Cancel** stops at the next safe checkpoint.
 **Local Insights** is off by default; choose **Private on-device history** to build a
 private archive in the operating system's application-data directory, or select the
-advanced custom-location mode.
+advanced custom-location mode. The window separates **Export** from an accessible
+**Insights** workspace with Overview, Browse, and Changes destinations; analysis remains
+on the device and the empty state links directly back to Export.
 
 ### Web API
 

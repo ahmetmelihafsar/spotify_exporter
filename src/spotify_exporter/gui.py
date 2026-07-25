@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
     QMainWindow,
     QMessageBox,
     QPushButton,
+    QTabWidget,
     QTextEdit,
     QVBoxLayout,
     QWidget,
@@ -39,94 +40,11 @@ from spotify_exporter.auth import (
     save_spotify_client_id,
 )
 from spotify_exporter.core import ExportRequest, SpotifyExporterCore
+from spotify_exporter.gui_insights import InsightsWorkspace
+from spotify_exporter.gui_style import APP_STYLESHEET
 from spotify_exporter.local_files import open_local_directory
 from spotify_exporter.progress import CancellationToken, ExportCancelled, ExportProgress
 from spotify_exporter.request import DataType, ExportFormat, OutputMode, TimeRange
-
-APP_STYLESHEET = """
-QMainWindow, QWidget {
-    background: #121212;
-    color: #f5f5f5;
-    font-size: 13px;
-}
-QLabel#appTitle {
-    color: #ffffff;
-    font-size: 26px;
-    font-weight: 700;
-}
-QLabel#appSubtitle, QLabel#setupNote {
-    color: #b3b3b3;
-}
-QGroupBox {
-    border: 1px solid #303030;
-    border-radius: 10px;
-    font-weight: 600;
-    margin-top: 10px;
-    padding: 12px;
-}
-QGroupBox::title {
-    subcontrol-origin: margin;
-    left: 12px;
-    padding: 0 6px;
-}
-QLineEdit, QComboBox {
-    background: #1e1e1e;
-    border: 1px solid #3a3a3a;
-    border-radius: 7px;
-    color: #ffffff;
-    selection-background-color: #1ed760;
-    selection-color: #000000;
-}
-QLineEdit {
-    min-height: 18px;
-    padding: 6px 9px;
-}
-QComboBox {
-    min-height: 18px;
-    padding: 6px 34px 6px 9px;
-}
-QTextEdit {
-    background: #1e1e1e;
-    border: 1px solid #3a3a3a;
-    border-radius: 7px;
-    color: #ffffff;
-    padding: 8px;
-    selection-background-color: #1ed760;
-    selection-color: #000000;
-}
-QLineEdit:focus, QComboBox:focus, QTextEdit:focus {
-    border: 1px solid #1ed760;
-}
-QComboBox::drop-down {
-    border: none;
-    width: 28px;
-}
-QPushButton {
-    background: #2a2a2a;
-    border: 1px solid #404040;
-    border-radius: 7px;
-    color: #ffffff;
-    min-height: 18px;
-    padding: 6px 11px;
-}
-QPushButton:hover {
-    background: #353535;
-    border-color: #606060;
-}
-QPushButton:disabled {
-    color: #777777;
-    background: #1b1b1b;
-}
-QPushButton#primaryButton {
-    background: #1ed760;
-    border-color: #1ed760;
-    color: #07150b;
-    font-weight: 700;
-}
-QPushButton#primaryButton:hover {
-    background: #3be477;
-}
-"""
 
 MINIMUM_WINDOW_SIZE = QSize(720, 740)
 DEFAULT_WINDOW_SIZE = QSize(820, 760)
@@ -201,6 +119,13 @@ class SpotifyExporterGUI(QMainWindow):
         subtitle.setObjectName("appSubtitle")
         main_layout.addWidget(subtitle)
 
+        self.workspace_tabs = QTabWidget()
+        self.workspace_tabs.setAccessibleName("Application sections")
+        self.export_page = QWidget()
+        export_page_layout = QVBoxLayout(self.export_page)
+        export_page_layout.setContentsMargins(4, 8, 4, 4)
+        export_page_layout.setSpacing(12)
+
         self.setup_group = QGroupBox("Spotify connection")
         setup_layout = QVBoxLayout(self.setup_group)
         setup_layout.setSpacing(8)
@@ -242,7 +167,7 @@ class SpotifyExporterGUI(QMainWindow):
         setup_actions.addWidget(self.clear_login_btn)
         setup_actions.addStretch()
         setup_layout.addLayout(setup_actions)
-        main_layout.addWidget(self.setup_group)
+        export_page_layout.addWidget(self.setup_group)
 
         self.export_group = QGroupBox("Export")
         export_layout = QVBoxLayout(self.export_group)
@@ -343,7 +268,7 @@ class SpotifyExporterGUI(QMainWindow):
         btn_layout.addWidget(self.delete_archive_btn)
         btn_layout.addStretch()
         export_layout.addLayout(btn_layout)
-        main_layout.addWidget(self.export_group)
+        export_page_layout.addWidget(self.export_group)
 
         self.activity_group = QGroupBox("Activity")
         activity_layout = QVBoxLayout(self.activity_group)
@@ -352,7 +277,16 @@ class SpotifyExporterGUI(QMainWindow):
         self.log_output.setPlaceholderText("Setup checks and export progress will appear here.")
         self.log_output.setMinimumHeight(132)
         activity_layout.addWidget(self.log_output)
-        main_layout.addWidget(self.activity_group, 1)
+        export_page_layout.addWidget(self.activity_group, 1)
+
+        self.workspace_tabs.addTab(self.export_page, "Export")
+        self.insights_workspace = InsightsWorkspace()
+        self.insights_workspace.go_to_export.connect(self._show_export_workspace)
+        self.workspace_tabs.addTab(self.insights_workspace, "Insights")
+        self.workspace_tabs.currentChanged.connect(self._on_workspace_changed)
+        main_layout.addWidget(self.workspace_tabs, 1)
+
+        self._refresh_insights_archive_state()
         self._configure_accessibility()
 
     def _archive_mode(self) -> ArchiveMode:
@@ -364,10 +298,34 @@ class SpotifyExporterGUI(QMainWindow):
         custom_selected = self._archive_mode() == "custom"
         self.archive_location_label.setVisible(custom_selected)
         self.archive_path_input.setVisible(custom_selected)
+        self._refresh_insights_archive_state()
         minimum_size = self.minimumSizeHint().expandedTo(MINIMUM_WINDOW_SIZE)
         self.setMinimumSize(minimum_size)
         if self.height() < minimum_size.height():
             self.resize(self.width(), minimum_size.height())
+
+    def _show_export_workspace(self) -> None:
+        """Open the export workspace from an insights empty state."""
+        self.workspace_tabs.setCurrentWidget(self.export_page)
+
+    def _on_workspace_changed(self, index: int) -> None:
+        """Refresh archive availability whenever Insights becomes visible."""
+        if self.workspace_tabs.widget(index) is self.insights_workspace:
+            self._refresh_insights_archive_state()
+
+    def _refresh_insights_archive_state(self) -> None:
+        """Expose the selected private archive to the Insights workspace."""
+        mode = self._archive_mode()
+        try:
+            path = resolve_archive_path(mode, self.archive_path_input.text())
+        except ValueError:
+            path = None
+        if path is None and mode == "disabled":
+            path = default_archive_path()
+        self.insights_workspace.set_archive_path(
+            path,
+            collection_enabled=mode != "disabled",
+        )
 
     def _selected_archive_path(self) -> str | None:
         """Resolve the current local-history controls for an export request."""
@@ -407,6 +365,7 @@ class SpotifyExporterGUI(QMainWindow):
         self.log_output.setAccessibleDescription("Setup checks and export progress.")
 
         focus_order = (
+            self.workspace_tabs,
             self.client_id_input,
             self.save_setup_btn,
             self.dashboard_btn,

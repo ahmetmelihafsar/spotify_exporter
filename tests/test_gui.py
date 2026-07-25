@@ -5,6 +5,7 @@ from PySide6.QtCore import QPoint, QRect, Qt
 from PySide6.QtGui import QFontMetrics
 from PySide6.QtWidgets import QApplication, QWidget
 
+from spotify_exporter.archive import ArchiveStore
 from spotify_exporter.auth import SpotifySetup, SpotifySetupError
 from spotify_exporter.core import ExportRequest
 from spotify_exporter.gui import APP_STYLESHEET, ExportWorker, SpotifyExporterGUI
@@ -62,6 +63,46 @@ def test_gui_defaults(app):
     assert app.format_combo.accessibleName() == "Export Format"
     assert app.archive_mode_combo.accessibleName() == "Local Insights"
     assert app.log_output.accessibleName() == "Activity Log"
+    assert app.workspace_tabs.accessibleName() == "Application sections"
+    assert app.workspace_tabs.count() == 2
+    assert app.workspace_tabs.tabText(0) == "Export"
+    assert app.workspace_tabs.tabText(1) == "Insights"
+    assert app.workspace_tabs.currentWidget() is app.export_page
+
+
+def test_gui_insights_empty_state_navigates_to_export(app, qtbot):
+    app.show()
+    app.workspace_tabs.setCurrentWidget(app.insights_workspace)
+
+    assert app.insights_workspace.section_tabs.count() == 3
+    assert app.insights_workspace.section_tabs.accessibleName() == "Insights sections"
+    assert "Local Insights is off" in app.insights_workspace.archive_status.text()
+    assert not app.insights_workspace.refresh_button.isEnabled()
+    assert app.insights_workspace.go_to_export_button.isVisible()
+
+    qtbot.mouseClick(
+        app.insights_workspace.go_to_export_button,
+        Qt.MouseButton.LeftButton,
+    )
+
+    assert app.workspace_tabs.currentWidget() is app.export_page
+
+
+def test_gui_insights_recognizes_selected_local_archive(app, qtbot, tmp_path):
+    archive_path = tmp_path / "private.sqlite3"
+    archive = ArchiveStore(archive_path)
+    archive.close()
+
+    app.show()
+    app.archive_mode_combo.setCurrentIndex(2)
+    app.archive_path_input.setText(str(archive_path))
+    app.workspace_tabs.setCurrentWidget(app.insights_workspace)
+    qtbot.wait(1)
+
+    assert "Archive ready" in app.insights_workspace.archive_status.text()
+    assert str(archive_path) in app.insights_workspace.archive_status.text()
+    assert app.insights_workspace.refresh_button.isEnabled()
+    assert not app.insights_workspace.go_to_export_button.isVisible()
 
 
 def test_gui_keyboard_focus_reaches_export_combos(app, qtbot):

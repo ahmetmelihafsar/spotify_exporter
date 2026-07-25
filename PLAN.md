@@ -98,7 +98,7 @@ core.
   - publish typed overview, run-history, change, and record-page results;
   - support stable dataset filters and bounded pagination;
   - keep every read operation offline and read-only.
-- [ ] Add an accessible Insights workspace:
+- [x] Add an accessible Insights workspace:
   - separate Export and Insights without extending the window vertically;
   - provide Overview, Browse, and Changes destinations;
   - include keyboard navigation and semantic accessibility metadata.
