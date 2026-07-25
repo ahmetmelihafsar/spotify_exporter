@@ -108,6 +108,24 @@ QTextEdit {
     selection-background-color: #1ed760;
     selection-color: #000000;
 }
+QTableWidget {
+    alternate-background-color: #181818;
+    background: #111111;
+    border: 1px solid #303030;
+    border-radius: 7px;
+    color: #f5f5f5;
+    gridline-color: #303030;
+    selection-background-color: #255b38;
+    selection-color: #ffffff;
+}
+QHeaderView::section {
+    background: #222222;
+    border: none;
+    border-bottom: 1px solid #3a3a3a;
+    color: #d8d8d8;
+    font-weight: 600;
+    padding: 7px;
+}
 QLineEdit:focus, QComboBox:focus, QTextEdit:focus {
     border: 1px solid #1ed760;
 }

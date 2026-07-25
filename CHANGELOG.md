@@ -17,6 +17,8 @@
   destinations, local-only archive status, and a direct path back to Export.
 - Added a responsive local listening overview with archive metrics, top tracks and
   artists, hour and weekday charts, and complete textual equivalents for every value.
+- Added a private archive browser with Unicode-aware search, dataset and sort filters,
+  bounded pagination, resilient record labels, and an on-selection JSON detail view.
 
 ## 0.3.0 - 2026-07-25
 

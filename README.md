@@ -176,7 +176,9 @@ advanced custom-location mode. The window separates **Export** from an accessibl
 **Insights** workspace with Overview, Browse, and Changes destinations; analysis remains
 on the device and the empty state links directly back to Export. Overview loads in the
 background and shows archive counts, estimated listening time, repeat ratio, top tracks
-and artists, and local hour/weekday charts with visible text equivalents.
+and artists, and local hour/weekday charts with visible text equivalents. Browse provides
+Unicode-aware local search, dataset and sort filters, 25-record pages, and a readable
+normalized JSON detail only when a result is selected.
 
 ### Web API
 

@@ -106,7 +106,7 @@ core.
   - show archive counts, plays, unique tracks, estimated hours, and repeat ratio;
   - visualize top tracks/artists plus plays by local hour and ordered weekday;
   - provide accessible textual or tabular equivalents for every chart.
-- [ ] Add a searchable archive data explorer:
+- [x] Add a searchable archive data explorer:
   - offer dataset filtering, bounded search, pagination, and sorting;
   - show a readable record detail view without logging personal data;
   - handle empty and unknown fields without breaking the table.

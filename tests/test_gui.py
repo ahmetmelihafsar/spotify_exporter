@@ -156,6 +156,69 @@ def test_gui_insights_loads_metrics_and_accessible_chart_values(app, qtbot, tmp_
     assert overview.stack.currentWidget() is overview.content_page
 
 
+def test_gui_archive_browser_searches_paginates_and_shows_local_detail(
+    app,
+    qtbot,
+    tmp_path,
+):
+    archive_path = tmp_path / "browser.sqlite3"
+    archive = ArchiveStore(archive_path)
+    run_id = archive.begin_run({}, "exports")
+    records: list[dict[str, object]] = [
+        {"id": f"track-{index:02d}", "name": f"Track {index:02d}"} for index in range(30)
+    ]
+    records.extend(
+        (
+            {"id": "unicode", "name": "Björk Session", "artists": "Local Artist"},
+            {"custom_field": None},
+        )
+    )
+    list(archive.capture_dataset(run_id, "liked_songs", records))
+    list(
+        archive.capture_dataset(
+            run_id,
+            "playlists",
+            [{"id": "playlist", "name": "Road Trip"}],
+        )
+    )
+    archive.finish_run(run_id, "completed")
+    archive.close()
+
+    app.show()
+    app.archive_mode_combo.setCurrentIndex(2)
+    app.archive_path_input.setText(str(archive_path))
+    app.workspace_tabs.setCurrentWidget(app.insights_workspace)
+    qtbot.waitUntil(lambda: app.insights_workspace.overview_worker is None)
+    browser = app.insights_workspace.browse_page
+    app.insights_workspace.section_tabs.setCurrentWidget(browser)
+    qtbot.waitUntil(lambda: app.insights_workspace.browse_worker is None)
+
+    assert browser.current_page is not None
+    assert browser.current_page.total == 33
+    assert browser.table.rowCount() == 25
+    assert browser.results_status.text() == "1–25 of 33 records"
+    assert browser.next_button.isEnabled()
+    assert browser.dataset_combo.findData("liked_songs") >= 0
+    assert browser.dataset_combo.findData("playlists") >= 0
+
+    qtbot.mouseClick(browser.next_button, Qt.MouseButton.LeftButton)
+    qtbot.waitUntil(lambda: app.insights_workspace.browse_worker is None)
+    assert browser.table.rowCount() == 8
+    assert browser.results_status.text() == "26–33 of 33 records"
+    assert browser.previous_button.isEnabled()
+
+    browser.search_input.setText("BJÖRK")
+    qtbot.mouseClick(browser.search_button, Qt.MouseButton.LeftButton)
+    qtbot.waitUntil(lambda: app.insights_workspace.browse_worker is None)
+    assert browser.table.rowCount() == 1
+    assert browser.results_status.text() == "1–1 of 1 records"
+    assert browser.table.item(0, 1).text() == "Björk Session — Local Artist"
+
+    browser.table.setCurrentCell(0, 1)
+    assert '"name": "Björk Session"' in browser.detail.toPlainText()
+    assert "Björk Session" not in app.log_output.toPlainText()
+
+
 def test_gui_keyboard_focus_reaches_export_combos(app, qtbot):
     app.show()
     app.client_id_input.setFocus()
