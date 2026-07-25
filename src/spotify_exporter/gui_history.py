@@ -1,6 +1,7 @@
 """Accessible export-run history and change inspection for Qt."""
 
 import json
+from itertools import pairwise
 from typing import Any, cast
 
 from PySide6.QtCore import Qt, Signal
@@ -126,6 +127,16 @@ class ExportHistoryPanel(QWidget):
         self.run_status.setAccessibleName("Export run result count")
         self.changes_status.setAccessibleName("Selected run change status")
         self.change_tree.setAccessibleName("Changes in selected export run")
+        focus_order = (
+            self.run_table,
+            self.previous_button,
+            self.next_button,
+            self.change_tree,
+        )
+        for widget in focus_order:
+            widget.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        for current, following in pairwise(focus_order):
+            QWidget.setTabOrder(current, following)
         self.clear("Open a local archive to inspect export history.")
 
     def request_first_page(self) -> None:
@@ -259,16 +270,16 @@ class ExportHistoryPanel(QWidget):
 def _dataset_change_item(changes: DatasetChanges) -> QTreeWidgetItem:
     """Build one dataset summary and bounded detail children."""
     summary = (
-        f"{len(changes.added)} added · {len(changes.removed)} removed · "
-        f"{len(changes.updated)} updated · {len(changes.ranking_changes)} rank moves"
+        f"{changes.added_count} added · {changes.removed_count} removed · "
+        f"{changes.updated_count} updated · {changes.ranking_change_count} rank moves"
     )
     dataset_name = _display_dataset(changes.dataset)
     if changes.dataset == "recently_played":
         dataset_name += " (append-only)"
     parent = QTreeWidgetItem((dataset_name, summary, "", ""))
-    _add_record_children(parent, changes.added, "Added")
-    _add_record_children(parent, changes.removed, "Removed")
-    _add_updated_children(parent, changes.updated)
+    _add_record_children(parent, changes.added, "Added", changes.added_count)
+    _add_record_children(parent, changes.removed, "Removed", changes.removed_count)
+    _add_updated_children(parent, changes.updated, changes.updated_count)
     for movement in changes.ranking_changes[:MAX_VISIBLE_CHANGES]:
         name = movement.name or movement.item_id or "Unknown item"
         child = QTreeWidgetItem(
@@ -280,7 +291,7 @@ def _dataset_change_item(changes: DatasetChanges) -> QTreeWidgetItem:
             )
         )
         parent.addChild(child)
-    hidden = max(len(changes.ranking_changes) - MAX_VISIBLE_CHANGES, 0)
+    hidden = max(changes.ranking_change_count - len(changes.ranking_changes), 0)
     if hidden:
         parent.addChild(QTreeWidgetItem((f"{hidden} more rank movements", "Use reports", "", "")))
     return parent
@@ -290,11 +301,12 @@ def _add_record_children(
     parent: QTreeWidgetItem,
     records: tuple[dict[str, Any], ...],
     kind: str,
+    total_count: int,
 ) -> None:
     """Add a bounded set of named record changes."""
     for record in records[:MAX_VISIBLE_CHANGES]:
         parent.addChild(QTreeWidgetItem((_record_name(record), kind, "", "")))
-    hidden = max(len(records) - MAX_VISIBLE_CHANGES, 0)
+    hidden = max(total_count - len(records), 0)
     if hidden:
         parent.addChild(QTreeWidgetItem((f"{hidden} more {kind.lower()}", "Use Browse", "", "")))
 
@@ -302,6 +314,7 @@ def _add_record_children(
 def _add_updated_children(
     parent: QTreeWidgetItem,
     records: tuple[dict[str, Any], ...],
+    total_count: int,
 ) -> None:
     """Add readable names for before/after record updates."""
     for record in records[:MAX_VISIBLE_CHANGES]:
@@ -321,7 +334,7 @@ def _add_updated_children(
         child.setToolTip(2, before_values)
         child.setToolTip(3, after_values)
         parent.addChild(child)
-    hidden = max(len(records) - MAX_VISIBLE_CHANGES, 0)
+    hidden = max(total_count - len(records), 0)
     if hidden:
         parent.addChild(QTreeWidgetItem((f"{hidden} more updates", "Use Browse", "", "")))
 

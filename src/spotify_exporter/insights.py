@@ -2,27 +2,31 @@
 
 import json
 import sqlite3
-from collections import Counter
-from datetime import datetime
 from pathlib import Path
 from types import TracebackType
 from typing import Any, Self, cast
 
+from spotify_exporter.archive import (
+    ARCHIVE_SCHEMA_VERSION,
+    ArchiveSchemaError,
+)
 from spotify_exporter.exporter import export_manifest, export_text
 from spotify_exporter.insight_models import (
     ArchiveOverview,
     ArchiveRecordItem,
     ArchiveRecordPage,
-    DatasetChanges,
     DatasetCount,
     ExportRunItem,
     ExportRunPage,
     ListeningOverview,
     RankedPlay,
-    RankingChange,
     RecordSort,
     RunChanges,
     TimeBucket,
+)
+from spotify_exporter.insight_queries import (
+    bounded_dataset_changes,
+    listening_summary,
 )
 from spotify_exporter.insight_reports import render_dashboard
 from spotify_exporter.manifest import utc_now
@@ -30,6 +34,7 @@ from spotify_exporter.manifest import utc_now
 APPEND_ONLY_DATASETS = frozenset({"recently_played"})
 WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 MAX_PAGE_SIZE = 200
+MAX_CHANGE_DETAILS = 100
 
 
 class ArchiveInsights:
@@ -40,9 +45,21 @@ class ArchiveInsights:
         self.path = path.expanduser()
         if not self.path.is_file():
             raise FileNotFoundError(f"SQLite archive does not exist: {self.path}")
-        self.connection = sqlite3.connect(self.path)
-        self.connection.row_factory = sqlite3.Row
-        self.connection.create_function("casefold", 1, _sqlite_casefold, deterministic=True)
+        archive_uri = f"{self.path.resolve().as_uri()}?mode=ro"
+        self.connection = sqlite3.connect(archive_uri, uri=True)
+        try:
+            self.connection.row_factory = sqlite3.Row
+            self.connection.execute("PRAGMA query_only = ON")
+            self.connection.create_function(
+                "casefold",
+                1,
+                _sqlite_casefold,
+                deterministic=True,
+            )
+            self._validate_archive()
+        except BaseException:
+            self.connection.close()
+            raise
 
     def __enter__(self) -> Self:
         """Return this open archive reader."""
@@ -57,6 +74,30 @@ class ArchiveInsights:
         """Close the archive reader when leaving a context."""
         self.close()
 
+    def _validate_archive(self) -> None:
+        """Reject foreign, corrupt, or unsupported databases before querying."""
+        try:
+            row = self.connection.execute(
+                """
+                SELECT value
+                FROM archive_metadata
+                WHERE key = 'schema_version'
+                """
+            ).fetchone()
+        except sqlite3.DatabaseError as exc:
+            raise ArchiveSchemaError("This is not a valid Spotify Exporter archive.") from exc
+        if row is None:
+            raise ArchiveSchemaError("This is not a valid Spotify Exporter archive.")
+        try:
+            version = int(row["value"])
+        except (TypeError, ValueError) as exc:
+            raise ArchiveSchemaError("Archive schema version is invalid.") from exc
+        if version != ARCHIVE_SCHEMA_VERSION:
+            raise ArchiveSchemaError(
+                f"Archive schema version {version} is unsupported; "
+                f"this application supports version {ARCHIVE_SCHEMA_VERSION}."
+            )
+
     def summary(self) -> dict[str, Any]:
         """Return library counts and listening statistics from archived records."""
         dataset_counts = {
@@ -70,30 +111,9 @@ class ArchiveInsights:
                 """
             )
         }
-        recent_records = self._archived_records("recently_played")
-        track_counts: Counter[str] = Counter()
-        artist_counts: Counter[str] = Counter()
-        hour_counts: Counter[str] = Counter()
-        weekday_counts: Counter[str] = Counter()
-        total_duration_ms = 0
-
-        for record in recent_records:
-            track_name = str(record.get("track_name") or "Unknown track")
-            track_id = str(record.get("track_id") or track_name)
-            track_counts[f"{track_name}\x00{track_id}"] += 1
-            for artist in str(record.get("artists") or "Unknown artist").split(","):
-                artist_counts[artist.strip()] += 1
-            duration_ms = record.get("duration_ms")
-            if isinstance(duration_ms, int):
-                total_duration_ms += duration_ms
-            played_at = _parse_datetime(record.get("played_at"))
-            if played_at is not None:
-                local_played_at = played_at.astimezone()
-                hour_counts[f"{local_played_at.hour:02d}:00"] += 1
-                weekday_counts[local_played_at.strftime("%A")] += 1
-
-        total_plays = len(recent_records)
-        unique_tracks = len(track_counts)
+        listening = listening_summary(self.connection)
+        total_plays = int(listening["total_plays"])
+        unique_tracks = int(listening["unique_tracks"])
         repeat_ratio = (1 - unique_tracks / total_plays) if total_plays else 0.0
         return {
             "generated_at": utc_now(),
@@ -103,16 +123,14 @@ class ArchiveInsights:
                 "total_plays": total_plays,
                 "unique_tracks": unique_tracks,
                 "repeat_ratio": round(repeat_ratio, 4),
-                "estimated_listening_hours": round(total_duration_ms / 3_600_000, 2),
-                "top_tracks": [
-                    {"name": key.split("\x00", 1)[0], "plays": count}
-                    for key, count in track_counts.most_common(10)
-                ],
-                "top_artists": [
-                    {"name": name, "plays": count} for name, count in artist_counts.most_common(10)
-                ],
-                "plays_by_hour": dict(sorted(hour_counts.items())),
-                "plays_by_weekday": dict(weekday_counts),
+                "estimated_listening_hours": round(
+                    int(listening["total_duration_ms"]) / 3_600_000,
+                    2,
+                ),
+                "top_tracks": listening["top_tracks"],
+                "top_artists": listening["top_artists"],
+                "plays_by_hour": listening["plays_by_hour"],
+                "plays_by_weekday": listening["plays_by_weekday"],
             },
         }
 
@@ -264,8 +282,23 @@ class ArchiveInsights:
             limit=page_limit,
         )
 
-    def run_changes(self, run_id: str) -> RunChanges:
-        """Return typed per-dataset changes for one archived export run."""
+    def run_changes(
+        self,
+        run_id: str,
+        *,
+        detail_limit: int = MAX_CHANGE_DETAILS,
+    ) -> RunChanges:
+        """Return complete change counts with bounded per-kind details."""
+        run = self.connection.execute(
+            """
+            SELECT started_at, status
+            FROM export_runs
+            WHERE run_id = ?
+            """,
+            (run_id,),
+        ).fetchone()
+        if run is None:
+            raise ValueError(f"Archive run does not exist: {run_id}")
         datasets = [
             str(row["dataset"])
             for row in self.connection.execute(
@@ -278,14 +311,21 @@ class ArchiveInsights:
                 (run_id,),
             )
         ]
-        comparison = self.compare_run(run_id, datasets)
-        raw_datasets = cast(dict[str, dict[str, Any]], comparison["datasets"])
         return RunChanges(
-            run_id=str(comparison["run_id"]),
-            run_started_at=str(comparison["run_started_at"]),
-            run_status=str(comparison["run_status"]),
+            run_id=run_id,
+            run_started_at=str(run["started_at"]),
+            run_status=str(run["status"]),
             datasets=tuple(
-                _typed_dataset_changes(dataset, raw_datasets[dataset]) for dataset in datasets
+                bounded_dataset_changes(
+                    self.connection,
+                    run_id=run_id,
+                    previous_run_id=self._previous_run_id(run_id, dataset),
+                    dataset=dataset,
+                    limit=detail_limit,
+                    append_only=dataset in APPEND_ONLY_DATASETS,
+                    ranked=dataset.startswith(("top_tracks_", "top_artists_")),
+                )
+                for dataset in datasets
             ),
         )
 
@@ -336,32 +376,14 @@ class ArchiveInsights:
         limit: int = 100,
     ) -> list[dict[str, Any]]:
         """Search normalized archive JSON locally with an optional dataset filter."""
-        normalized_query = query.casefold().strip()
-        if not normalized_query:
+        if not query.casefold().strip():
             return []
-        parameters: tuple[object, ...]
-        sql = "SELECT dataset, record_json FROM archive_records"
-        if dataset is not None:
-            sql += " WHERE dataset = ?"
-            parameters = (dataset,)
-        else:
-            parameters = ()
-        sql += " ORDER BY last_seen_at DESC"
-
-        matches: list[dict[str, Any]] = []
-        for row in self.connection.execute(sql, parameters):
-            record_json = str(row["record_json"])
-            if normalized_query not in record_json.casefold():
-                continue
-            matches.append(
-                {
-                    "dataset": str(row["dataset"]),
-                    "record": _load_record(record_json),
-                }
-            )
-            if len(matches) >= max(1, min(limit, 1000)):
-                break
-        return matches
+        page = self.record_page(
+            query=query,
+            dataset=dataset,
+            limit=limit,
+        )
+        return [{"dataset": item.dataset, "record": item.record} for item in page.items]
 
     def latest_dashboard_data(self) -> tuple[dict[str, Any], dict[str, Any]]:
         """Return summary and comparison data for the latest archived run."""
@@ -404,17 +426,6 @@ class ArchiveInsights:
     def close(self) -> None:
         """Close the archive connection."""
         self.connection.close()
-
-    def _archived_records(self, dataset: str) -> list[dict[str, Any]]:
-        rows = self.connection.execute(
-            """
-            SELECT record_json
-            FROM archive_records
-            WHERE dataset = ?
-            """,
-            (dataset,),
-        )
-        return [_load_record(str(row["record_json"])) for row in rows]
 
     def _run_records(self, run_id: str, dataset: str) -> dict[str, dict[str, Any]]:
         rows = self.connection.execute(
@@ -494,37 +505,6 @@ def _ranked_plays(value: object) -> tuple[RankedPlay, ...]:
     return tuple(RankedPlay(name=str(item["name"]), plays=int(item["plays"])) for item in items)
 
 
-def _typed_dataset_changes(
-    dataset: str,
-    details: dict[str, Any],
-) -> DatasetChanges:
-    """Convert one trusted comparison dictionary to a typed result."""
-    ranking_items = cast(list[dict[str, Any]], details["ranking_changes"])
-    return DatasetChanges(
-        dataset=dataset,
-        previous_run_id=(
-            str(details["previous_run_id"]) if details["previous_run_id"] is not None else None
-        ),
-        added=tuple(cast(list[dict[str, Any]], details["added"])),
-        removed=tuple(cast(list[dict[str, Any]], details["removed"])),
-        updated=tuple(cast(list[dict[str, Any]], details["updated"])),
-        ranking_changes=tuple(
-            RankingChange(
-                item_id=str(item["id"]) if item.get("id") is not None else None,
-                name=str(item["name"]) if item.get("name") is not None else None,
-                before=_optional_int(item.get("before")),
-                after=_optional_int(item.get("after")),
-            )
-            for item in ranking_items
-        ),
-    )
-
-
-def _optional_int(value: object) -> int | None:
-    """Return an integer only when the trusted JSON value is numeric."""
-    return int(value) if isinstance(value, int) else None
-
-
 def _sqlite_casefold(value: object) -> str:
     """Case-fold one SQLite value for local Unicode-aware search."""
     return str(value or "").casefold()
@@ -579,13 +559,3 @@ def _load_record(value: str) -> dict[str, Any]:
     if not isinstance(parsed, dict):
         raise ValueError("Archive record is not a JSON object.")
     return cast(dict[str, Any], parsed)
-
-
-def _parse_datetime(value: object) -> datetime | None:
-    """Parse an optional Spotify UTC timestamp."""
-    if not isinstance(value, str):
-        return None
-    try:
-        return datetime.fromisoformat(value.replace("Z", "+00:00"))
-    except ValueError:
-        return None

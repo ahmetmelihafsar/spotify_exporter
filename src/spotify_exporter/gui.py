@@ -5,7 +5,7 @@ from typing import cast
 
 from loguru import logger
 from PySide6.QtCore import QSize, Qt, QThread, QUrl, Signal
-from PySide6.QtGui import QDesktopServices
+from PySide6.QtGui import QCloseEvent, QDesktopServices
 from PySide6.QtWidgets import (
     QApplication,
     QComboBox,
@@ -533,6 +533,14 @@ class SpotifyExporterGUI(QMainWindow):
         self.export_btn.setEnabled(True)
         self.cancel_btn.setEnabled(False)
         self.worker = None
+
+    def closeEvent(self, event: QCloseEvent) -> None:
+        """Finish background work before destroying its Qt workers."""
+        if self.worker is not None and self.worker.isRunning():
+            self.worker.cancel_export()
+            self.worker.wait()
+        self.insights_workspace.shutdown()
+        super().closeEvent(event)
 
 
 def main() -> None:

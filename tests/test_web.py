@@ -1,3 +1,4 @@
+import sqlite3
 import time
 from unittest.mock import patch
 
@@ -187,6 +188,29 @@ def test_archive_summary_search_dashboard_and_confirmed_deletion(tmp_path) -> No
     assert unconfirmed_delete.status_code == 400
     assert confirmed_delete.json()["status"] == "deleted"
     assert not archive_path.exists()
+
+
+def test_archive_api_rejects_foreign_database_and_oversized_search(tmp_path) -> None:
+    foreign_path = tmp_path / "foreign.sqlite3"
+    with sqlite3.connect(foreign_path) as connection:
+        connection.execute("CREATE TABLE unrelated (value TEXT)")
+
+    invalid_archive = client.get(
+        "/api/archive/summary",
+        params={"archive_path": str(foreign_path)},
+    )
+    oversized_search = client.get(
+        "/api/archive/search",
+        params={
+            "archive_path": str(foreign_path),
+            "query": "anything",
+            "limit": 201,
+        },
+    )
+
+    assert invalid_archive.status_code == 422
+    assert "not a valid Spotify Exporter archive" in invalid_archive.json()["detail"]
+    assert oversized_search.status_code == 422
 
 
 @patch("spotify_exporter.web.clear_token_cache", return_value=None)

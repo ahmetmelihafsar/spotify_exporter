@@ -1,7 +1,10 @@
 import json
+import sqlite3
 from pathlib import Path
 
-from spotify_exporter.archive import ArchiveStore
+import pytest
+
+from spotify_exporter.archive import ArchiveSchemaError, ArchiveStore
 from spotify_exporter.core import SpotifyExporterCore
 from spotify_exporter.insights import ArchiveInsights, generate_archive_reports
 
@@ -180,3 +183,56 @@ def test_generate_archive_reports_writes_json_and_standalone_html(tmp_path) -> N
     html = (output_directory / "insights.html").read_text()
     assert "<!doctype html>" in html
     assert "Spotify Exporter Insights" in html
+
+
+def test_typed_changes_keep_complete_counts_but_bound_details(tmp_path) -> None:
+    archive_path = tmp_path / "large.sqlite3"
+    archive = ArchiveStore(archive_path)
+    first_run = archive.begin_run({}, "exports/first")
+    _capture(
+        archive,
+        first_run,
+        "liked_songs",
+        [{"id": f"old-{index}", "name": f"Old {index}"} for index in range(150)],
+    )
+    archive.finish_run(first_run, "completed")
+    second_run = archive.begin_run({}, "exports/second")
+    _capture(
+        archive,
+        second_run,
+        "liked_songs",
+        [{"id": f"new-{index}", "name": f"New {index}"} for index in range(150)],
+    )
+    archive.finish_run(second_run, "completed")
+    archive.close()
+
+    with ArchiveInsights(archive_path) as insights:
+        changes = insights.run_changes(second_run, detail_limit=40)
+        dataset = changes.datasets[0]
+        assert dataset.added_count == 150
+        assert dataset.removed_count == 150
+        assert len(dataset.added) == 40
+        assert len(dataset.removed) == 40
+        assert insights.connection.execute("PRAGMA query_only").fetchone()[0] == 1
+        with pytest.raises(sqlite3.OperationalError):
+            insights.connection.execute("DELETE FROM archive_records WHERE dataset = 'liked_songs'")
+
+
+def test_insights_reject_foreign_sqlite_database(tmp_path) -> None:
+    foreign_path = tmp_path / "foreign.sqlite3"
+    with sqlite3.connect(foreign_path) as connection:
+        connection.execute("CREATE TABLE unrelated (value TEXT)")
+
+    with pytest.raises(ArchiveSchemaError, match="not a valid Spotify Exporter archive"):
+        ArchiveInsights(foreign_path)
+
+
+def test_insights_reject_unsupported_archive_schema(tmp_path) -> None:
+    archive_path = tmp_path / "future.sqlite3"
+    archive = ArchiveStore(archive_path)
+    archive.close()
+    with sqlite3.connect(archive_path) as connection:
+        connection.execute("UPDATE archive_metadata SET value = '999' WHERE key = 'schema_version'")
+
+    with pytest.raises(ArchiveSchemaError, match="schema version 999 is unsupported"):
+        ArchiveInsights(archive_path)

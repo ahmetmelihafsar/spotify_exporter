@@ -13,7 +13,11 @@ from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 from loguru import logger
 from pydantic import BaseModel
 
-from spotify_exporter.archive import default_archive_path, delete_archive
+from spotify_exporter.archive import (
+    ArchiveSchemaError,
+    default_archive_path,
+    delete_archive,
+)
 from spotify_exporter.auth import (
     SPOTIFY_DASHBOARD_URL,
     SpotifySetupError,
@@ -189,7 +193,7 @@ def archive_search(
     query: str = Query(min_length=1),
     archive_path: str = Query(default_factory=lambda: str(default_archive_path())),
     dataset: str | None = None,
-    limit: int = Query(default=100, ge=1, le=1000),
+    limit: int = Query(default=100, ge=1, le=200),
 ) -> list[dict[str, Any]]:
     """Search local normalized archive records."""
     insights = _open_insights(archive_path)
@@ -269,6 +273,8 @@ def _open_insights(archive_path: str) -> ArchiveInsights:
         return ArchiveInsights(Path(archive_path))
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ArchiveSchemaError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 async def _event_stream(

@@ -151,6 +151,8 @@ class InsightsWorkspace(QWidget):
 
     def _refresh_current_section(self) -> None:
         """Refresh the visible insight destination."""
+        if not self._archive_is_available():
+            return
         if self.section_tabs.currentWidget() is self.browse_page:
             self.browse_page.search()
             return
@@ -174,12 +176,9 @@ class InsightsWorkspace(QWidget):
 
     def _request_refresh(self) -> None:
         """Request insight loading only for an existing local archive."""
-        if (
-            self.archive_path is None
-            or not self.archive_path.is_file()
-            or self.overview_worker is not None
-        ):
+        if not self._archive_is_available() or self.overview_worker is not None:
             return
+        assert self.archive_path is not None
         self.refresh_button.setEnabled(False)
         self.overview_page.set_message("Loading the private local archive…")
         self.refresh_requested.emit(str(self.archive_path))
@@ -194,12 +193,9 @@ class InsightsWorkspace(QWidget):
         if not isinstance(result, RecordPageRequest):
             self.browse_page.set_error("The browser produced an unexpected request.")
             return
-        if (
-            self.archive_path is None
-            or not self.archive_path.is_file()
-            or self.browse_worker is not None
-        ):
+        if not self._archive_is_available() or self.browse_worker is not None:
             return
+        assert self.archive_path is not None
         self.refresh_button.setEnabled(False)
         self.browse_page.set_loading()
         self.refresh_requested.emit(str(self.archive_path))
@@ -214,12 +210,9 @@ class InsightsWorkspace(QWidget):
         if not isinstance(result, RunPageRequest):
             self.changes_page.set_run_error("The history view produced an unexpected request.")
             return
-        if (
-            self.archive_path is None
-            or not self.archive_path.is_file()
-            or self.run_worker is not None
-        ):
+        if not self._archive_is_available() or self.run_worker is not None:
             return
+        assert self.archive_path is not None
         self.refresh_button.setEnabled(False)
         self.changes_page.set_runs_loading()
         self.refresh_requested.emit(str(self.archive_path))
@@ -231,12 +224,9 @@ class InsightsWorkspace(QWidget):
 
     def _request_run_changes(self, run_id: str) -> None:
         """Compare one selected local run on a background thread."""
-        if (
-            self.archive_path is None
-            or not self.archive_path.is_file()
-            or self.changes_worker is not None
-        ):
+        if not self._archive_is_available() or self.changes_worker is not None:
             return
+        assert self.archive_path is not None
         self.refresh_button.setEnabled(False)
         self.changes_page.set_changes_loading()
         self.changes_worker = RunChangesWorker(self.core, self.archive_path, run_id)
@@ -310,3 +300,26 @@ class InsightsWorkspace(QWidget):
             and self.run_worker is None
             and self.changes_worker is None
         )
+
+    def _archive_is_available(self) -> bool:
+        """Detect a missing archive and replace stale content with an empty state."""
+        if self.archive_path is not None and self.archive_path.is_file():
+            return True
+        self.set_archive_path(
+            self.archive_path,
+            collection_enabled=self.collection_enabled,
+        )
+        return False
+
+    def shutdown(self) -> None:
+        """Wait for local read workers before Qt destroys their objects."""
+        workers = (
+            self.overview_worker,
+            self.browse_worker,
+            self.run_worker,
+            self.changes_worker,
+        )
+        for worker in workers:
+            if worker is not None and worker.isRunning():
+                worker.requestInterruption()
+                worker.wait()

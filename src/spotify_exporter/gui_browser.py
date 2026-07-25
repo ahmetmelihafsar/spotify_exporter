@@ -1,6 +1,7 @@
 """Searchable, accessible local archive browser for the Qt application."""
 
 import json
+from itertools import pairwise
 from typing import cast
 
 from PySide6.QtCore import Qt, Signal
@@ -124,6 +125,20 @@ class ArchiveBrowserPanel(QWidget):
         )
         self.detail.setAccessibleName("Selected archive record detail")
         self.results_status.setAccessibleName("Archive result count")
+        focus_order = (
+            self.search_input,
+            self.dataset_combo,
+            self.sort_combo,
+            self.search_button,
+            self.table,
+            self.detail,
+            self.previous_button,
+            self.next_button,
+        )
+        for widget in focus_order:
+            widget.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        for current, following in pairwise(focus_order):
+            QWidget.setTabOrder(current, following)
         self.clear("Open a local archive to browse its records.")
 
     def set_datasets(self, datasets: tuple[str, ...]) -> None:
@@ -170,6 +185,7 @@ class ArchiveBrowserPanel(QWidget):
             updated_cell = QTableWidgetItem(_display_timestamp(item.last_seen_at))
             for cell in (dataset_cell, record_cell, updated_cell):
                 cell.setData(Qt.ItemDataRole.UserRole, row)
+                cell.setToolTip(cell.text())
             self.table.setItem(row, 0, dataset_cell)
             self.table.setItem(row, 1, record_cell)
             self.table.setItem(row, 2, updated_cell)

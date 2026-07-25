@@ -8,7 +8,11 @@ from typing import Any
 
 from loguru import logger
 
-from spotify_exporter.archive import default_archive_path, delete_archive
+from spotify_exporter.archive import (
+    ArchiveSchemaError,
+    default_archive_path,
+    delete_archive,
+)
 from spotify_exporter.insights import ArchiveInsights
 from spotify_exporter.local_files import open_local_directory
 
@@ -63,7 +67,7 @@ def main() -> None:
         elif args.command == "open":
             directory = open_local_directory(Path(args.directory))
             logger.info(f"Opened export directory: {directory}")
-    except (FileNotFoundError, ValueError) as exc:
+    except (ArchiveSchemaError, FileNotFoundError, ValueError) as exc:
         logger.error(str(exc))
         raise SystemExit(1) from exc
 

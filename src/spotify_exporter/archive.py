@@ -246,6 +246,12 @@ class ArchiveStore:
             CREATE INDEX IF NOT EXISTS run_records_dataset_idx
             ON run_records(dataset, run_id);
 
+            CREATE INDEX IF NOT EXISTS archive_records_updated_idx
+            ON archive_records(last_seen_at DESC, dataset, record_key);
+
+            CREATE INDEX IF NOT EXISTS export_runs_started_idx
+            ON export_runs(started_at DESC);
+
             INSERT INTO archive_metadata (key, value)
             VALUES ('schema_version', '1')
             ON CONFLICT(key) DO NOTHING;

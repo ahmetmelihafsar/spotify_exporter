@@ -63,7 +63,9 @@ CLI / TUI / GUI / Web
           +-- fetcher.py    API access, pagination, normalization
           +-- exporter.py   CSV and JSON persistence
           +-- archive.py    SQLite history and schema versioning
-          +-- insights.py   comparisons, search, and local reports
+          +-- insights.py   typed comparisons, search, and local reports
+          +-- insight_queries.py
+                            bounded local SQL aggregations
           +-- jobs.py       background Web export orchestration
           +-- resume.py     manifest-backed checkpoints
 ```
@@ -114,7 +116,7 @@ core.
   - show completed and partial runs in chronological order;
   - expose per-dataset added, removed, updated, and rank-movement details;
   - make Spotify's recent-play append-only behavior explicit.
-- [ ] Harden insights for production:
+- [x] Harden insights for production:
   - avoid unbounded archive scans and keep large archives responsive;
   - cover loading, empty, stale, missing, and invalid-archive states;
   - verify privacy, keyboard access, minimum-size layout, and screen-reader context;

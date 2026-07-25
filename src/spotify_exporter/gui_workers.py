@@ -46,7 +46,10 @@ class OverviewWorker(QThread):
         try:
             overview = self.core.archive_overview(str(self.archive_path))
         except Exception as exc:
-            logger.exception("Could not load the local insights overview")
+            logger.warning(
+                "Local insights overview failed ({error_type})",
+                error_type=type(exc).__name__,
+            )
             self.failed.emit(str(exc))
             return
         self.loaded.emit(overview)
@@ -82,7 +85,10 @@ class RecordPageWorker(QThread):
                 sort=self.request.sort,
             )
         except Exception as exc:
-            logger.exception("Could not load the local archive browser")
+            logger.warning(
+                "Local archive browser failed ({error_type})",
+                error_type=type(exc).__name__,
+            )
             self.failed.emit(str(exc))
             return
         self.loaded.emit(page)
@@ -115,7 +121,10 @@ class RunPageWorker(QThread):
                 offset=self.request.offset,
             )
         except Exception as exc:
-            logger.exception("Could not load local export history")
+            logger.warning(
+                "Local export history failed ({error_type})",
+                error_type=type(exc).__name__,
+            )
             self.failed.emit(str(exc))
             return
         self.loaded.emit(page)
@@ -147,7 +156,10 @@ class RunChangesWorker(QThread):
                 self.run_id,
             )
         except Exception as exc:
-            logger.exception("Could not load local export changes")
+            logger.warning(
+                "Local export changes failed ({error_type})",
+                error_type=type(exc).__name__,
+            )
             self.failed.emit(str(exc))
             return
         self.loaded.emit(changes)

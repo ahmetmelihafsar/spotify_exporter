@@ -126,6 +126,10 @@ class DatasetChanges:
 
     dataset: str
     previous_run_id: str | None
+    added_count: int
+    removed_count: int
+    updated_count: int
+    ranking_change_count: int
     added: tuple[dict[str, Any], ...]
     removed: tuple[dict[str, Any], ...]
     updated: tuple[dict[str, Any], ...]

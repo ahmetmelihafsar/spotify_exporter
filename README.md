@@ -180,7 +180,9 @@ and artists, and local hour/weekday charts with visible text equivalents. Browse
 Unicode-aware local search, dataset and sort filters, 25-record pages, and a readable
 normalized JSON detail only when a result is selected. Changes lists completed and
 partial export runs, compares each dataset with its preceding snapshot, and explains
-that recent-play history is append-only.
+that recent-play history is append-only. Insight readers open SQLite in read-only mode;
+large overview metrics are aggregated in SQLite, searches stay paginated, and change
+details are capped while their complete counts remain visible.
 
 ### Web API
 

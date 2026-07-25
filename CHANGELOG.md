@@ -21,6 +21,9 @@
   bounded pagination, resilient record labels, and an on-selection JSON detail view.
 - Added paginated local export history with completed and partial statuses, per-dataset
   additions/removals/updates, rank movement, and explicit recent-play append-only context.
+- Hardened local insights with read-only SQLite connections, SQL-side listening
+  aggregation, complete change counts with bounded details, privacy-safe worker logging,
+  clean background shutdown, and explicit invalid/missing archive states.
 
 ## 0.3.0 - 2026-07-25
 

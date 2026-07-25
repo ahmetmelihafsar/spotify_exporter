@@ -1,3 +1,4 @@
+import sqlite3
 from datetime import datetime
 from unittest.mock import patch
 
@@ -335,6 +336,71 @@ def test_gui_export_history_paginates_and_explains_typed_changes(app, qtbot, tmp
     assert history.run_table.rowCount() == 1
     assert history.run_status.text() == "26–26 of 26 runs"
     assert history.previous_button.isEnabled()
+
+
+def test_gui_insights_handles_invalid_and_missing_archives(app, qtbot, tmp_path):
+    invalid_path = tmp_path / "foreign.sqlite3"
+    with sqlite3.connect(invalid_path) as connection:
+        connection.execute("CREATE TABLE unrelated (value TEXT)")
+
+    app.show()
+    app.archive_mode_combo.setCurrentIndex(2)
+    app.archive_path_input.setText(str(invalid_path))
+    app.workspace_tabs.setCurrentWidget(app.insights_workspace)
+    qtbot.waitUntil(lambda: app.insights_workspace.overview_worker is None)
+
+    assert "Archive could not be read" in app.insights_workspace.archive_status.text()
+    assert "not a valid Spotify Exporter archive" in (
+        app.insights_workspace.overview_page.message.text()
+    )
+    assert app.insights_workspace.refresh_button.isEnabled()
+
+    invalid_path.unlink()
+    qtbot.mouseClick(
+        app.insights_workspace.refresh_button,
+        Qt.MouseButton.LeftButton,
+    )
+
+    assert "No local history yet" in app.insights_workspace.archive_status.text()
+    assert not app.insights_workspace.refresh_button.isEnabled()
+    assert app.insights_workspace.browse_page.current_page is None
+    assert app.insights_workspace.changes_page.current_page is None
+
+
+def test_gui_insight_panels_keep_focus_order_and_minimum_layout(app, qtbot):
+    app.resize(app.minimumSize())
+    app.show()
+    app.workspace_tabs.setCurrentWidget(app.insights_workspace)
+    browser = app.insights_workspace.browse_page
+    app.insights_workspace.section_tabs.setCurrentWidget(browser)
+    qtbot.wait(1)
+
+    _assert_vertical_order(browser.search_input, browser.dataset_combo, app)
+    _assert_vertical_order(browser.table, browser.detail, app)
+    browser.search_input.setFocus()
+    for expected in (
+        browser.dataset_combo,
+        browser.sort_combo,
+        browser.search_button,
+        browser.table,
+    ):
+        qtbot.keyClick(app, Qt.Key.Key_Tab)
+        assert app.focusWidget() is expected
+
+    history = app.insights_workspace.changes_page
+    app.insights_workspace.section_tabs.setCurrentWidget(history)
+    qtbot.wait(1)
+    _assert_vertical_order(history.append_only_note, history.run_table, app)
+    _assert_vertical_order(history.run_table, history.change_tree, app)
+    assert history.run_table.accessibleName() == "Local export run history"
+    assert history.change_tree.accessibleName() == "Changes in selected export run"
+
+
+def test_gui_close_shuts_down_insight_workers(app):
+    with patch.object(app.insights_workspace, "shutdown") as mock_shutdown:
+        app.close()
+
+    mock_shutdown.assert_called_once_with()
 
 
 def test_gui_keyboard_focus_reaches_export_combos(app, qtbot):
