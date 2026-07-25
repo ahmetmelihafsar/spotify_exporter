@@ -7,6 +7,8 @@
   size, and tutorial references.
 - Improved desktop keyboard navigation and screen-reader context with an explicit focus
   order, focusable controls, accessible names, and accessible descriptions.
+- Fixed desktop controls overlapping at narrow window sizes, reduced excessive input and
+  button padding, and reserved space for complete combo-box labels.
 
 ## 0.3.0 - 2026-07-25
 

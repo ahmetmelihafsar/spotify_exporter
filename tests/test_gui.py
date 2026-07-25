@@ -1,11 +1,13 @@
 from unittest.mock import patch
 
 import pytest
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QPoint, QRect, Qt
+from PySide6.QtGui import QFontMetrics
+from PySide6.QtWidgets import QApplication, QWidget
 
 from spotify_exporter.auth import SpotifySetup, SpotifySetupError
 from spotify_exporter.core import ExportRequest
-from spotify_exporter.gui import ExportWorker, SpotifyExporterGUI
+from spotify_exporter.gui import APP_STYLESHEET, ExportWorker, SpotifyExporterGUI
 
 
 # Need this fixture to test PySide6 apps
@@ -16,9 +18,27 @@ def app(qtbot, monkeypatch, tmp_path):
         "spotify_exporter.auth.spotify_config_path",
         lambda: tmp_path / "settings.env",
     )
+    qt_app = QApplication.instance()
+    assert isinstance(qt_app, QApplication)
+    previous_stylesheet = qt_app.styleSheet()
+    qt_app.setStyle("Fusion")
+    qt_app.setStyleSheet(APP_STYLESHEET)
     main_window = SpotifyExporterGUI()
     qtbot.addWidget(main_window)
-    return main_window
+    yield main_window
+    qt_app.setStyleSheet(previous_stylesheet)
+
+
+def _window_rect(widget: QWidget, window: SpotifyExporterGUI) -> QRect:
+    return QRect(widget.mapTo(window, QPoint(0, 0)), widget.size())
+
+
+def _assert_vertical_order(
+    upper: QWidget,
+    lower: QWidget,
+    window: SpotifyExporterGUI,
+) -> None:
+    assert _window_rect(upper, window).bottom() < _window_rect(lower, window).top()
 
 
 def test_gui_defaults(app):
@@ -64,6 +84,60 @@ def test_gui_keyboard_focus_reaches_export_combos(app, qtbot):
             f"expected {expected_widget.objectName()} {expected_widget!r}, "
             f"got {app.focusWidget()!r}"
         )
+
+
+def test_gui_minimum_size_keeps_controls_separate(app, qtbot):
+    app.resize(app.minimumSize())
+    app.show()
+    qtbot.wait(1)
+
+    assert app.minimumWidth() >= 720
+    assert app.minimumHeight() >= 740
+    _assert_vertical_order(app.setup_group, app.export_group, app)
+    _assert_vertical_order(app.export_group, app.activity_group, app)
+    _assert_vertical_order(app.setup_note, app.client_id_input, app)
+    _assert_vertical_order(app.client_id_input, app.dashboard_btn, app)
+    _assert_vertical_order(app.data_combo, app.time_range_combo, app)
+    _assert_vertical_order(app.time_range_combo, app.out_dir_input, app)
+    _assert_vertical_order(app.out_dir_input, app.export_btn, app)
+
+
+def test_gui_controls_remain_compact_and_combo_text_has_room(app, qtbot):
+    app.resize(app.minimumSize())
+    app.show()
+    qtbot.wait(1)
+
+    compact_controls = (
+        app.client_id_input,
+        app.data_combo,
+        app.format_combo,
+        app.time_range_combo,
+        app.out_dir_input,
+        app.output_mode_combo,
+        app.archive_path_input,
+        app.save_setup_btn,
+        app.dashboard_btn,
+        app.check_setup_btn,
+        app.clear_login_btn,
+        app.export_btn,
+        app.cancel_btn,
+        app.open_output_btn,
+        app.delete_archive_btn,
+    )
+    for control in compact_controls:
+        assert 28 <= control.sizeHint().height() <= 34
+
+    for combo in (
+        app.data_combo,
+        app.format_combo,
+        app.time_range_combo,
+        app.output_mode_combo,
+    ):
+        metrics = QFontMetrics(combo.font())
+        widest_label = max(
+            metrics.horizontalAdvance(combo.itemText(index)) for index in range(combo.count())
+        )
+        assert combo.width() - widest_label >= 48
 
 
 @patch("spotify_exporter.gui.save_spotify_client_id")

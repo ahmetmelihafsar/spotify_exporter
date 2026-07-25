@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import cast
 
 from loguru import logger
-from PySide6.QtCore import Qt, QThread, QUrl, Signal
+from PySide6.QtCore import QSize, Qt, QThread, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QApplication,
@@ -62,15 +62,31 @@ QGroupBox {
     border: 1px solid #303030;
     border-radius: 10px;
     font-weight: 600;
-    margin-top: 12px;
-    padding: 14px;
+    margin-top: 10px;
+    padding: 12px;
 }
 QGroupBox::title {
     subcontrol-origin: margin;
-    left: 14px;
+    left: 12px;
     padding: 0 6px;
 }
-QLineEdit, QComboBox, QTextEdit {
+QLineEdit, QComboBox {
+    background: #1e1e1e;
+    border: 1px solid #3a3a3a;
+    border-radius: 7px;
+    color: #ffffff;
+    selection-background-color: #1ed760;
+    selection-color: #000000;
+}
+QLineEdit {
+    min-height: 18px;
+    padding: 6px 9px;
+}
+QComboBox {
+    min-height: 18px;
+    padding: 6px 34px 6px 9px;
+}
+QTextEdit {
     background: #1e1e1e;
     border: 1px solid #3a3a3a;
     border-radius: 7px;
@@ -78,9 +94,6 @@ QLineEdit, QComboBox, QTextEdit {
     padding: 8px;
     selection-background-color: #1ed760;
     selection-color: #000000;
-}
-QLineEdit, QComboBox {
-    min-height: 20px;
 }
 QLineEdit:focus, QComboBox:focus, QTextEdit:focus {
     border: 1px solid #1ed760;
@@ -95,7 +108,7 @@ QPushButton {
     border-radius: 7px;
     color: #ffffff;
     min-height: 18px;
-    padding: 8px 13px;
+    padding: 6px 11px;
 }
 QPushButton:hover {
     background: #353535;
@@ -115,6 +128,9 @@ QPushButton#primaryButton:hover {
     background: #3be477;
 }
 """
+
+MINIMUM_WINDOW_SIZE = QSize(720, 740)
+DEFAULT_WINDOW_SIZE = QSize(820, 760)
 
 
 class ExportWorker(QThread):
@@ -161,19 +177,20 @@ class SpotifyExporterGUI(QMainWindow):
     def __init__(self) -> None:
         super().__init__()
         self.setWindowTitle("Spotify Exporter")
-        self.setMinimumSize(720, 680)
-        self.resize(820, 760)
         self.core = SpotifyExporterCore()
         self.worker: ExportWorker | None = None
 
         self._init_ui()
+        minimum_size = self.minimumSizeHint().expandedTo(MINIMUM_WINDOW_SIZE)
+        self.setMinimumSize(minimum_size)
+        self.resize(DEFAULT_WINDOW_SIZE.expandedTo(minimum_size))
 
     def _init_ui(self) -> None:
         central_widget = QWidget()
         self.setCentralWidget(central_widget)
         main_layout = QVBoxLayout(central_widget)
-        main_layout.setContentsMargins(24, 22, 24, 22)
-        main_layout.setSpacing(14)
+        main_layout.setContentsMargins(20, 18, 20, 18)
+        main_layout.setSpacing(12)
 
         title = QLabel("Spotify Exporter")
         title.setObjectName("appTitle")
@@ -185,9 +202,9 @@ class SpotifyExporterGUI(QMainWindow):
         subtitle.setObjectName("appSubtitle")
         main_layout.addWidget(subtitle)
 
-        setup_group = QGroupBox("Spotify connection")
-        setup_layout = QVBoxLayout(setup_group)
-        setup_layout.setSpacing(10)
+        self.setup_group = QGroupBox("Spotify connection")
+        setup_layout = QVBoxLayout(self.setup_group)
+        setup_layout.setSpacing(8)
 
         self.setup_status = QLabel("Setup not checked")
         self._set_setup_status("Setup not checked", ready=False)
@@ -202,6 +219,7 @@ class SpotifyExporterGUI(QMainWindow):
         setup_layout.addWidget(self.setup_note)
 
         client_layout = QHBoxLayout()
+        client_layout.setSpacing(10)
         self.client_id_input = QLineEdit(configured_spotify_client_id())
         self.client_id_input.setPlaceholderText("Spotify Client ID")
         self.client_id_input.setClearButtonEnabled(True)
@@ -213,6 +231,7 @@ class SpotifyExporterGUI(QMainWindow):
         setup_layout.addLayout(client_layout)
 
         setup_actions = QHBoxLayout()
+        setup_actions.setSpacing(8)
         self.dashboard_btn = QPushButton("Open Spotify Dashboard")
         self.dashboard_btn.clicked.connect(self.open_spotify_dashboard)
         setup_actions.addWidget(self.dashboard_btn)
@@ -224,15 +243,17 @@ class SpotifyExporterGUI(QMainWindow):
         setup_actions.addWidget(self.clear_login_btn)
         setup_actions.addStretch()
         setup_layout.addLayout(setup_actions)
-        main_layout.addWidget(setup_group)
+        main_layout.addWidget(self.setup_group)
 
-        export_group = QGroupBox("Export")
-        export_layout = QVBoxLayout(export_group)
+        self.export_group = QGroupBox("Export")
+        export_layout = QVBoxLayout(self.export_group)
         form_layout = QGridLayout()
-        form_layout.setHorizontalSpacing(18)
-        form_layout.setVerticalSpacing(10)
+        form_layout.setHorizontalSpacing(16)
+        form_layout.setVerticalSpacing(8)
         form_layout.setColumnStretch(1, 1)
         form_layout.setColumnStretch(3, 1)
+        for row in range(3):
+            form_layout.setRowMinimumHeight(row, 32)
 
         self.data_combo = QComboBox()
         for label, value in (
@@ -292,6 +313,7 @@ class SpotifyExporterGUI(QMainWindow):
         export_layout.addLayout(form_layout)
 
         btn_layout = QHBoxLayout()
+        btn_layout.setSpacing(8)
         self.export_btn = QPushButton("Export Data")
         self.export_btn.setObjectName("primaryButton")
         self.export_btn.clicked.connect(self.start_export)
@@ -308,16 +330,16 @@ class SpotifyExporterGUI(QMainWindow):
         btn_layout.addWidget(self.delete_archive_btn)
         btn_layout.addStretch()
         export_layout.addLayout(btn_layout)
-        main_layout.addWidget(export_group)
+        main_layout.addWidget(self.export_group)
 
-        activity_group = QGroupBox("Activity")
-        activity_layout = QVBoxLayout(activity_group)
+        self.activity_group = QGroupBox("Activity")
+        activity_layout = QVBoxLayout(self.activity_group)
         self.log_output = QTextEdit()
         self.log_output.setReadOnly(True)
         self.log_output.setPlaceholderText("Setup checks and export progress will appear here.")
-        self.log_output.setMinimumHeight(150)
+        self.log_output.setMinimumHeight(132)
         activity_layout.addWidget(self.log_output)
-        main_layout.addWidget(activity_group, 1)
+        main_layout.addWidget(self.activity_group, 1)
         self._configure_accessibility()
 
     def _configure_accessibility(self) -> None:
