@@ -1,5 +1,6 @@
 import os
 import socket
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
@@ -8,12 +9,23 @@ from spotify_exporter.auth import (
     DEFAULT_REDIRECT_URI,
     SpotifySetupError,
     clear_token_cache,
+    configured_spotify_client_id,
     format_spotify_setup_guide,
     get_spotify_client,
     get_spotify_setup_steps,
     inspect_spotify_setup,
     load_spotify_setup,
+    save_spotify_client_id,
 )
+
+
+@pytest.fixture(autouse=True)
+def isolated_user_config(monkeypatch, tmp_path) -> None:
+    """Keep per-user GUI settings outside authentication tests."""
+    monkeypatch.setattr(
+        "spotify_exporter.auth.spotify_config_path",
+        lambda: tmp_path / "settings.env",
+    )
 
 
 def test_setup_guide_contains_required_dashboard_actions() -> None:
@@ -30,7 +42,32 @@ def test_missing_client_id_has_actionable_error(mock_load_dotenv) -> None:
     with pytest.raises(SpotifySetupError, match="SPOTIPY_CLIENT_ID is missing"):
         load_spotify_setup()
 
-    mock_load_dotenv.assert_called_once_with()
+    mock_load_dotenv.assert_called_once_with(
+        dotenv_path=Path.cwd() / ".env",
+        override=False,
+    )
+
+
+def test_client_id_can_be_saved_for_packaged_apps(monkeypatch, tmp_path) -> None:
+    config_path = tmp_path / "config" / "settings.env"
+    monkeypatch.setattr("spotify_exporter.auth.spotify_config_path", lambda: config_path)
+    monkeypatch.delenv("SPOTIPY_CLIENT_ID", raising=False)
+    monkeypatch.chdir(tmp_path)
+
+    saved_path = save_spotify_client_id(" client-id ")
+    monkeypatch.delenv("SPOTIPY_CLIENT_ID", raising=False)
+    loaded_client_id = configured_spotify_client_id()
+
+    assert saved_path == config_path
+    assert config_path.read_text(encoding="utf-8") == "SPOTIPY_CLIENT_ID=client-id\n"
+    assert config_path.stat().st_mode & 0o777 == 0o600
+    assert loaded_client_id == "client-id"
+
+
+@pytest.mark.parametrize("client_id", ["", "line\nbreak", "invalid=value"])
+def test_invalid_gui_client_id_is_rejected(client_id) -> None:
+    with pytest.raises(SpotifySetupError, match="valid Spotify Client ID"):
+        save_spotify_client_id(client_id)
 
 
 def test_client_uses_pkce_without_a_client_secret(monkeypatch, tmp_path) -> None:
@@ -48,7 +85,10 @@ def test_client_uses_pkce_without_a_client_secret(monkeypatch, tmp_path) -> None
     ):
         client = get_spotify_client()
 
-    mock_load_dotenv.assert_called_once_with()
+    mock_load_dotenv.assert_called_once_with(
+        dotenv_path=Path.cwd() / ".env",
+        override=False,
+    )
     mock_cache_handler.assert_called_once_with(cache_path=str(cache_path))
     oauth_kwargs = mock_pkce.call_args.kwargs
     assert oauth_kwargs["client_id"] == "client-id"

@@ -9,22 +9,50 @@ from spotify_exporter.gui import ExportWorker, SpotifyExporterGUI
 
 # Need this fixture to test PySide6 apps
 @pytest.fixture
-def app(qtbot):
+def app(qtbot, monkeypatch, tmp_path):
+    monkeypatch.delenv("SPOTIPY_CLIENT_ID", raising=False)
+    monkeypatch.setattr(
+        "spotify_exporter.auth.spotify_config_path",
+        lambda: tmp_path / "settings.env",
+    )
     main_window = SpotifyExporterGUI()
     qtbot.addWidget(main_window)
     return main_window
 
 
 def test_gui_defaults(app):
-    assert app.data_combo.currentText() == "liked_songs"
-    assert app.format_combo.currentText() == "csv"
-    assert app.time_range_combo.currentText() == "medium_term"
+    assert app.data_combo.currentText() == "Liked songs"
+    assert app.data_combo.currentData() == "liked_songs"
+    assert app.format_combo.currentText() == "CSV"
+    assert app.format_combo.currentData() == "csv"
+    assert app.time_range_combo.currentText() == "Last 6 months"
+    assert app.time_range_combo.currentData() == "medium_term"
     assert app.out_dir_input.text() == "exports"
-    assert app.output_mode_combo.currentText() == "timestamped"
+    assert app.output_mode_combo.currentText() == "New timestamped folder"
+    assert app.output_mode_combo.currentData() == "timestamped"
     assert app.archive_path_input.text() == ""
     assert not app.cancel_btn.isEnabled()
-    assert "Spotify Premium" in app.setup_note.text()
+    assert "Client Secret" in app.setup_note.text()
     assert app.dashboard_btn.text() == "Open Spotify Dashboard"
+
+
+@patch("spotify_exporter.gui.save_spotify_client_id")
+@patch("spotify_exporter.gui.inspect_spotify_setup")
+def test_gui_can_save_and_check_client_id(mock_inspect, mock_save, app, tmp_path):
+    mock_save.return_value = tmp_path / "settings.env"
+    mock_inspect.return_value = SpotifySetup(
+        client_id="client-id",
+        redirect_uri="http://127.0.0.1:8080/callback",
+        callback_port=8080,
+        cache_path=tmp_path / "token.json",
+    )
+    app.client_id_input.setText("client-id")
+
+    app.save_and_check_setup()
+
+    mock_save.assert_called_once_with("client-id")
+    assert app.setup_status.text() == "Ready to export"
+    assert "Saved local Spotify setup" in app.log_output.toPlainText()
 
 
 @patch("spotify_exporter.gui.inspect_spotify_setup")
@@ -35,6 +63,7 @@ def test_gui_setup_check_reports_actionable_failure(mock_inspect, app):
 
     assert "Setup needs attention" in app.log_output.toPlainText()
     assert "Use the loopback callback" in app.log_output.toPlainText()
+    assert app.setup_status.text() == "Setup needs attention"
 
 
 @patch("spotify_exporter.gui.inspect_spotify_setup")
@@ -50,6 +79,7 @@ def test_gui_setup_check_reports_ready_configuration(mock_inspect, app, tmp_path
 
     assert "Spotify setup is ready" in app.log_output.toPlainText()
     assert "127.0.0.1:8080/callback" in app.log_output.toPlainText()
+    assert app.setup_status.text() == "Ready to export"
 
 
 @patch("spotify_exporter.gui.SpotifyExporterCore.execute_export")

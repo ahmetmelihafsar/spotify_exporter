@@ -11,7 +11,7 @@ from urllib.parse import urlparse
 import spotipy
 from dotenv import load_dotenv
 from loguru import logger
-from platformdirs import user_cache_path
+from platformdirs import user_cache_path, user_config_path
 from spotipy.cache_handler import CacheFileHandler
 from spotipy.oauth2 import SpotifyPKCE
 
@@ -49,7 +49,8 @@ def get_spotify_setup_steps() -> tuple[str, ...]:
         f"Open {SPOTIFY_DASHBOARD_URL} with your Spotify Premium account.",
         "Create an app, select Web API, and accept the Developer Terms.",
         f"In Redirect URIs, enter {DEFAULT_REDIRECT_URI}; click Add, then Save.",
-        "Copy the Client ID into .env as SPOTIPY_CLIENT_ID; no Client Secret is needed.",
+        "Paste the Client ID into the desktop app or set SPOTIPY_CLIENT_ID in .env; "
+        "no Client Secret is needed.",
         "Run spotify-cli --check-setup, then start an export and approve browser access.",
     )
 
@@ -72,7 +73,7 @@ def load_spotify_setup() -> SpotifySetup:
         SpotifySetupError: If required settings are missing or the redirect URI
             cannot be captured automatically by the local application.
     """
-    load_dotenv()
+    _load_spotify_environment()
 
     client_id = os.getenv("SPOTIPY_CLIENT_ID", "").strip()
     redirect_uri = os.getenv("SPOTIPY_REDIRECT_URI", DEFAULT_REDIRECT_URI).strip()
@@ -80,7 +81,7 @@ def load_spotify_setup() -> SpotifySetup:
     if not client_id:
         raise SpotifySetupError(
             "SPOTIPY_CLIENT_ID is missing. Create a Spotify Developer app, select "
-            "Web API, then add its Client ID to your .env file."
+            "Web API, then paste its Client ID into the desktop app or add it to .env."
         )
 
     callback_port = _validate_loopback_redirect(redirect_uri)
@@ -164,12 +165,59 @@ def clear_token_cache() -> Path | None:
     Returns:
         The removed cache path, or ``None`` when no cached login existed.
     """
-    load_dotenv()
+    _load_spotify_environment()
     cache_path = _configured_cache_path()
     if not cache_path.is_file():
         return None
     cache_path.unlink()
     return cache_path
+
+
+def configured_spotify_client_id() -> str:
+    """Return the configured non-secret Client ID, if one is available."""
+    _load_spotify_environment()
+    return os.getenv("SPOTIPY_CLIENT_ID", "").strip()
+
+
+def save_spotify_client_id(client_id: str) -> Path:
+    """Persist a Client ID in the per-user application configuration.
+
+    Environment variables and a project ``.env`` file retain precedence over
+    this GUI-friendly configuration file.
+
+    Args:
+        client_id: Spotify Developer application Client ID.
+
+    Returns:
+        Path to the private per-user configuration file.
+
+    Raises:
+        SpotifySetupError: If the Client ID cannot be represented safely.
+    """
+    normalized_client_id = client_id.strip()
+    if (
+        not normalized_client_id
+        or len(normalized_client_id) > 256
+        or any(character in normalized_client_id for character in "\r\n=")
+    ):
+        raise SpotifySetupError("Enter a valid Spotify Client ID.")
+
+    config_path = spotify_config_path()
+    config_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    temporary_path = config_path.with_suffix(".tmp")
+    temporary_path.write_text(
+        f"SPOTIPY_CLIENT_ID={normalized_client_id}\n",
+        encoding="utf-8",
+    )
+    temporary_path.chmod(0o600)
+    temporary_path.replace(config_path)
+    os.environ["SPOTIPY_CLIENT_ID"] = normalized_client_id
+    return config_path
+
+
+def spotify_config_path() -> Path:
+    """Return the per-user configuration path used by packaged applications."""
+    return user_config_path("spotify-exporter") / "settings.env"
 
 
 def _validate_loopback_redirect(redirect_uri: str) -> int:
@@ -201,6 +249,14 @@ def _prepare_cache_directory(cache_path: Path) -> None:
     """Create the private parent directory used for the OAuth token cache."""
     cache_directory = cache_path.parent
     cache_directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+
+
+def _load_spotify_environment() -> None:
+    """Load project and per-user settings without overriding explicit values."""
+    load_dotenv(dotenv_path=Path.cwd() / ".env", override=False)
+    config_path = spotify_config_path()
+    if config_path.is_file():
+        load_dotenv(dotenv_path=config_path, override=False)
 
 
 def _configured_cache_path() -> Path:

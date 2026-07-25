@@ -23,6 +23,8 @@
   desktop packaging, and tag-driven cross-platform GitHub Releases.
 - Fixed overwrite exports so an empty result removes stale dataset files instead of
   presenting data from an earlier run as current.
+- Added packaged-app Client ID storage and refreshed the native GUI with clearer labels,
+  stable spacing, connection status, and a focused dark visual hierarchy.
 
 ## 0.2.0 - 2026-07-25
 

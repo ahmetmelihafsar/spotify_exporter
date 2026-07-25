@@ -1,5 +1,6 @@
 import sys
 from pathlib import Path
+from typing import cast
 
 from loguru import logger
 from PySide6.QtCore import QThread, QUrl, Signal
@@ -7,7 +8,8 @@ from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QApplication,
     QComboBox,
-    QFormLayout,
+    QGridLayout,
+    QGroupBox,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -21,15 +23,97 @@ from PySide6.QtWidgets import (
 
 from spotify_exporter.archive import default_archive_path, delete_archive
 from spotify_exporter.auth import (
+    DEFAULT_REDIRECT_URI,
     SPOTIFY_DASHBOARD_URL,
     SpotifySetupError,
     clear_token_cache,
+    configured_spotify_client_id,
     format_spotify_setup_guide,
     inspect_spotify_setup,
+    save_spotify_client_id,
 )
-from spotify_exporter.core import ExportRequest, SpotifyExporterCore
+from spotify_exporter.core import (
+    DataType,
+    ExportFormat,
+    ExportRequest,
+    OutputMode,
+    SpotifyExporterCore,
+    TimeRange,
+)
 from spotify_exporter.local_files import open_local_directory
 from spotify_exporter.progress import CancellationToken, ExportCancelled, ExportProgress
+
+APP_STYLESHEET = """
+QMainWindow, QWidget {
+    background: #121212;
+    color: #f5f5f5;
+    font-size: 13px;
+}
+QLabel#appTitle {
+    color: #ffffff;
+    font-size: 26px;
+    font-weight: 700;
+}
+QLabel#appSubtitle, QLabel#setupNote {
+    color: #b3b3b3;
+}
+QGroupBox {
+    border: 1px solid #303030;
+    border-radius: 10px;
+    font-weight: 600;
+    margin-top: 12px;
+    padding: 14px;
+}
+QGroupBox::title {
+    subcontrol-origin: margin;
+    left: 14px;
+    padding: 0 6px;
+}
+QLineEdit, QComboBox, QTextEdit {
+    background: #1e1e1e;
+    border: 1px solid #3a3a3a;
+    border-radius: 7px;
+    color: #ffffff;
+    padding: 8px;
+    selection-background-color: #1ed760;
+    selection-color: #000000;
+}
+QLineEdit, QComboBox {
+    min-height: 20px;
+}
+QLineEdit:focus, QComboBox:focus, QTextEdit:focus {
+    border: 1px solid #1ed760;
+}
+QComboBox::drop-down {
+    border: none;
+    width: 28px;
+}
+QPushButton {
+    background: #2a2a2a;
+    border: 1px solid #404040;
+    border-radius: 7px;
+    color: #ffffff;
+    min-height: 18px;
+    padding: 8px 13px;
+}
+QPushButton:hover {
+    background: #353535;
+    border-color: #606060;
+}
+QPushButton:disabled {
+    color: #777777;
+    background: #1b1b1b;
+}
+QPushButton#primaryButton {
+    background: #1ed760;
+    border-color: #1ed760;
+    color: #07150b;
+    font-weight: 700;
+}
+QPushButton#primaryButton:hover {
+    background: #3be477;
+}
+"""
 
 
 class ExportWorker(QThread):
@@ -75,8 +159,9 @@ class ExportWorker(QThread):
 class SpotifyExporterGUI(QMainWindow):
     def __init__(self) -> None:
         super().__init__()
-        self.setWindowTitle("Spotify Data Exporter")
-        self.setMinimumSize(500, 400)
+        self.setWindowTitle("Spotify Exporter")
+        self.setMinimumSize(720, 680)
+        self.resize(820, 760)
         self.core = SpotifyExporterCore()
         self.worker: ExportWorker | None = None
 
@@ -86,10 +171,45 @@ class SpotifyExporterGUI(QMainWindow):
         central_widget = QWidget()
         self.setCentralWidget(central_widget)
         main_layout = QVBoxLayout(central_widget)
+        main_layout.setContentsMargins(24, 22, 24, 22)
+        main_layout.setSpacing(14)
 
-        self.setup_note = QLabel(format_spotify_setup_guide())
+        title = QLabel("Spotify Exporter")
+        title.setObjectName("appTitle")
+        main_layout.addWidget(title)
+
+        subtitle = QLabel(
+            "Export and archive your Spotify library with a private, read-only connection."
+        )
+        subtitle.setObjectName("appSubtitle")
+        main_layout.addWidget(subtitle)
+
+        setup_group = QGroupBox("Spotify connection")
+        setup_layout = QVBoxLayout(setup_group)
+        setup_layout.setSpacing(10)
+
+        self.setup_status = QLabel("Setup not checked")
+        self._set_setup_status("Setup not checked", ready=False)
+        setup_layout.addWidget(self.setup_status)
+
+        self.setup_note = QLabel(
+            f"Create a Web API app, add {DEFAULT_REDIRECT_URI} as its Redirect URI, "
+            "then paste the Client ID below. No Client Secret is needed."
+        )
         self.setup_note.setWordWrap(True)
-        main_layout.addWidget(self.setup_note)
+        self.setup_note.setObjectName("setupNote")
+        setup_layout.addWidget(self.setup_note)
+
+        client_layout = QHBoxLayout()
+        self.client_id_input = QLineEdit(configured_spotify_client_id())
+        self.client_id_input.setPlaceholderText("Spotify Client ID")
+        self.client_id_input.setClearButtonEnabled(True)
+        client_layout.addWidget(self.client_id_input, 1)
+        self.save_setup_btn = QPushButton("Save && Check")
+        self.save_setup_btn.setObjectName("primaryButton")
+        self.save_setup_btn.clicked.connect(self.save_and_check_setup)
+        client_layout.addWidget(self.save_setup_btn)
+        setup_layout.addLayout(client_layout)
 
         setup_actions = QHBoxLayout()
         self.dashboard_btn = QPushButton("Open Spotify Dashboard")
@@ -101,56 +221,79 @@ class SpotifyExporterGUI(QMainWindow):
         self.clear_login_btn = QPushButton("Clear Spotify Login")
         self.clear_login_btn.clicked.connect(self.clear_login)
         setup_actions.addWidget(self.clear_login_btn)
-        main_layout.addLayout(setup_actions)
+        setup_actions.addStretch()
+        setup_layout.addLayout(setup_actions)
+        main_layout.addWidget(setup_group)
 
-        # Form Layout for inputs
-        form_layout = QFormLayout()
+        export_group = QGroupBox("Export")
+        export_layout = QVBoxLayout(export_group)
+        form_layout = QGridLayout()
+        form_layout.setHorizontalSpacing(18)
+        form_layout.setVerticalSpacing(10)
+        form_layout.setColumnStretch(1, 1)
+        form_layout.setColumnStretch(3, 1)
 
         self.data_combo = QComboBox()
-        self.data_combo.addItems(
-            [
-                "liked_songs",
-                "playlists",
-                "top_tracks",
-                "top_artists",
-                "recently_played",
-                "saved_albums",
-                "followed_artists",
-                "saved_shows",
-                "saved_episodes",
-                "saved_audiobooks",
-                "all",
-            ]
-        )
-        form_layout.addRow("Data Type:", self.data_combo)
+        for label, value in (
+            ("Liked songs", "liked_songs"),
+            ("Playlists", "playlists"),
+            ("Top tracks", "top_tracks"),
+            ("Top artists", "top_artists"),
+            ("Recently played", "recently_played"),
+            ("Saved albums", "saved_albums"),
+            ("Followed artists", "followed_artists"),
+            ("Saved shows", "saved_shows"),
+            ("Saved episodes", "saved_episodes"),
+            ("Saved audiobooks", "saved_audiobooks"),
+            ("Everything", "all"),
+        ):
+            self.data_combo.addItem(label, value)
+        form_layout.addWidget(QLabel("Data Type:"), 0, 0)
+        form_layout.addWidget(self.data_combo, 0, 1)
 
         self.format_combo = QComboBox()
-        self.format_combo.addItems(["csv", "json", "both"])
-        form_layout.addRow("Format:", self.format_combo)
+        for label, value in (("CSV", "csv"), ("JSON", "json"), ("CSV + JSON", "both")):
+            self.format_combo.addItem(label, value)
+        form_layout.addWidget(QLabel("Format:"), 0, 2)
+        form_layout.addWidget(self.format_combo, 0, 3)
 
         self.time_range_combo = QComboBox()
-        self.time_range_combo.addItems(["short_term", "medium_term", "long_term"])
-        self.time_range_combo.setCurrentText("medium_term")
-        form_layout.addRow("Time Range:", self.time_range_combo)
+        for label, value in (
+            ("Last 4 weeks", "short_term"),
+            ("Last 6 months", "medium_term"),
+            ("Several years", "long_term"),
+        ):
+            self.time_range_combo.addItem(label, value)
+        self.time_range_combo.setCurrentIndex(1)
+        form_layout.addWidget(QLabel("Time Range:"), 1, 0)
+        form_layout.addWidget(self.time_range_combo, 1, 1)
 
         self.out_dir_input = QLineEdit("exports")
-        form_layout.addRow("Output Directory:", self.out_dir_input)
+        form_layout.addWidget(QLabel("Output Directory:"), 2, 0)
+        form_layout.addWidget(self.out_dir_input, 2, 1)
 
         self.output_mode_combo = QComboBox()
-        self.output_mode_combo.addItems(["timestamped", "fail", "overwrite", "resume"])
-        form_layout.addRow("Output Mode:", self.output_mode_combo)
+        for label, value in (
+            ("New timestamped folder", "timestamped"),
+            ("Stop if files exist", "fail"),
+            ("Replace existing files", "overwrite"),
+            ("Resume interrupted export", "resume"),
+        ):
+            self.output_mode_combo.addItem(label, value)
+        form_layout.addWidget(QLabel("Output Mode:"), 1, 2)
+        form_layout.addWidget(self.output_mode_combo, 1, 3)
 
         self.archive_path_input = QLineEdit()
         self.archive_path_input.setPlaceholderText("Optional SQLite archive path")
-        form_layout.addRow("SQLite Archive:", self.archive_path_input)
+        form_layout.addWidget(QLabel("SQLite Archive:"), 2, 2)
+        form_layout.addWidget(self.archive_path_input, 2, 3)
 
-        main_layout.addLayout(form_layout)
+        export_layout.addLayout(form_layout)
 
-        # Export Button
         btn_layout = QHBoxLayout()
         self.export_btn = QPushButton("Export Data")
+        self.export_btn.setObjectName("primaryButton")
         self.export_btn.clicked.connect(self.start_export)
-        btn_layout.addStretch()
         btn_layout.addWidget(self.export_btn)
         self.cancel_btn = QPushButton("Cancel")
         self.cancel_btn.setEnabled(False)
@@ -162,27 +305,33 @@ class SpotifyExporterGUI(QMainWindow):
         self.delete_archive_btn = QPushButton("Delete Archive")
         self.delete_archive_btn.clicked.connect(self.delete_local_archive)
         btn_layout.addWidget(self.delete_archive_btn)
-        main_layout.addLayout(btn_layout)
+        btn_layout.addStretch()
+        export_layout.addLayout(btn_layout)
+        main_layout.addWidget(export_group)
 
-        # Log Output
+        activity_group = QGroupBox("Activity")
+        activity_layout = QVBoxLayout(activity_group)
         self.log_output = QTextEdit()
         self.log_output.setReadOnly(True)
-        main_layout.addWidget(self.log_output)
+        self.log_output.setPlaceholderText("Setup checks and export progress will appear here.")
+        self.log_output.setMinimumHeight(150)
+        activity_layout.addWidget(self.log_output)
+        main_layout.addWidget(activity_group, 1)
 
     def start_export(self) -> None:
-        data_type = self.data_combo.currentText()
-        export_format = self.format_combo.currentText()
-        time_range = self.time_range_combo.currentText()
+        data_type = cast(DataType, self.data_combo.currentData())
+        export_format = cast(ExportFormat, self.format_combo.currentData())
+        time_range = cast(TimeRange, self.time_range_combo.currentData())
         out_dir = self.out_dir_input.text()
-        output_mode = self.output_mode_combo.currentText()
+        output_mode = cast(OutputMode, self.output_mode_combo.currentData())
         archive_path = self.archive_path_input.text().strip() or None
 
         req = ExportRequest(
-            data_type=data_type,  # type: ignore
-            format=export_format,  # type: ignore
-            time_range=time_range,  # type: ignore
+            data_type=data_type,
+            format=export_format,
+            time_range=time_range,
             out_dir=out_dir,
-            output_mode=output_mode,  # type: ignore
+            output_mode=output_mode,
             archive_path=archive_path,
         )
 
@@ -206,18 +355,41 @@ class SpotifyExporterGUI(QMainWindow):
         """Open the Spotify Developer Dashboard in the default browser."""
         QDesktopServices.openUrl(QUrl(SPOTIFY_DASHBOARD_URL))
 
+    def save_and_check_setup(self) -> None:
+        """Persist the GUI Client ID and validate the complete OAuth setup."""
+        try:
+            config_path = save_spotify_client_id(self.client_id_input.text())
+        except SpotifySetupError as exc:
+            self._set_setup_status("Setup needs attention", ready=False)
+            self.append_log(str(exc))
+            return
+        self.append_log(f"Saved local Spotify setup: {config_path}")
+        self.check_setup()
+
     def check_setup(self) -> None:
         """Validate local Spotify setup and present an actionable result."""
         try:
             setup = inspect_spotify_setup()
         except SpotifySetupError as exc:
+            self._set_setup_status("Setup needs attention", ready=False)
             self.append_log(f"Setup needs attention: {exc}")
             self.append_log(format_spotify_setup_guide())
             return
 
+        self._set_setup_status("Ready to export", ready=True)
         self.append_log("Spotify setup is ready.")
         self.append_log(f"Automatic callback: {setup.redirect_uri}")
         self.append_log(f"Token cache: {setup.cache_path}")
+
+    def _set_setup_status(self, message: str, *, ready: bool) -> None:
+        """Render a compact connection status badge."""
+        foreground = "#8af0ad" if ready else "#f5c56b"
+        background = "#153a22" if ready else "#3a2b12"
+        self.setup_status.setText(message)
+        self.setup_status.setStyleSheet(
+            f"color: {foreground}; background: {background}; border-radius: 7px; "
+            "font-weight: 700; padding: 6px 10px;"
+        )
 
     def append_log(self, message: str) -> None:
         self.log_output.append(message)
@@ -284,6 +456,7 @@ def main() -> None:
 
     # Configure app style
     app.setStyle("Fusion")
+    app.setStyleSheet(APP_STYLESHEET)
 
     window = SpotifyExporterGUI()
     window.show()

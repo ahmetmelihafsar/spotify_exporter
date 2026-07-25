@@ -69,7 +69,11 @@ engine.
 5. Copy the app's **Client ID**. This application uses Authorization Code with PKCE, so
    its Client Secret is not needed and should not be copied into the project.
 
-6. Create the local environment file:
+6. In the native desktop app, paste the Client ID into **Spotify connection** and click
+   **Save & Check**. The app stores it in your operating system's per-user configuration
+   directory, so a packaged application does not depend on the repository's `.env`.
+
+   For CLI, TUI, Web, or source-based use, create the local environment file instead:
 
    ```bash
    cp .env.example .env
@@ -89,7 +93,8 @@ engine.
 Every interface also exposes the same guidance where it is needed:
 
 - `spotify-cli --setup-guide` prints the complete setup steps.
-- GUI shows the steps plus **Open Spotify Dashboard** and **Check Setup** actions.
+- GUI can persist the Client ID locally and provides **Open Spotify Dashboard**,
+  **Save & Check**, and **Check Setup** actions.
 - TUI provides the same actions inside its **Spotify Setup** section.
 - Web API exposes non-secret setup status and instructions at `GET /api/setup`.
 - Invalid configuration errors repeat the relevant steps instead of only pointing back
@@ -102,8 +107,9 @@ read [Spotify setup and authentication](docs/SPOTIFY_SETUP.md).
 Published data contracts and synthetic examples are documented in
 [Export schema contracts](docs/SCHEMA.md).
 
-`.env` is ignored by Git. OAuth tokens are stored with restricted permissions in the
-operating system's per-user cache directory rather than in the repository.
+`.env` is ignored by Git. The GUI's non-secret Client ID setting and OAuth tokens are
+stored with restricted permissions in the operating system's per-user configuration and
+cache directories rather than in the repository.
 
 ## Usage
 

@@ -61,7 +61,13 @@ hold a secret.
 
 ## Configure the exporter
 
-Create `.env` from the example:
+For the packaged native app, paste the Client ID into the **Spotify connection** section
+and click **Save & Check**. The setting is kept in the operating system's per-user
+application configuration directory and is available on later launches. It is not
+written into the application bundle or repository.
+
+For the CLI, TUI, Web interface, or source-based development, create `.env` from the
+example:
 
 ```bash
 cp .env.example .env
