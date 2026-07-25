@@ -2,9 +2,10 @@
 
 ## Product goal
 
-Provide one reliable Spotify export engine through command-line, terminal, desktop, and
-local HTTP interfaces. Exported data should be useful in spreadsheets and downstream
-programs without duplicating business logic between interfaces.
+Provide a reliable, local-first Spotify data archive and analysis engine through
+command-line, terminal, desktop, and HTTP interfaces. Portable exports, persistent
+history, and reports must share one implementation without duplicating business logic
+between interfaces.
 
 ## Delivered
 
@@ -16,7 +17,10 @@ programs without duplicating business logic between interfaces.
   - playlist metadata;
   - tracks within every accessible playlist;
   - top tracks;
-  - top artists.
+  - top artists;
+  - recent plays;
+  - saved albums, shows, episodes, and audiobooks;
+  - followed artists.
 - CSV and JSON output.
 - Short-, medium-, and long-term top-item ranges.
 - CLI, Textual TUI, PySide6 GUI, and FastAPI Web API.
@@ -35,6 +39,17 @@ programs without duplicating business logic between interfaces.
   interfaces.
 - Ruff, Mypy, strict Pyright, pre-commit, and a 650-line module limit.
 - GitHub Actions CI for locked installs, tests, static analysis, and package builds.
+- Transactional SQLite history with stable record identities and incremental recent-play
+  cursors.
+- Per-run snapshots, change reports, rank movements, local search, JSON insights, and a
+  standalone HTML dashboard.
+- Bounded cancellable Spotify retries, explicit shared-quota handling, and manifest-backed
+  resume checkpoints.
+- Token-cache cleanup, validated archive deletion, and output-folder actions.
+- Background Web API jobs with replayable SSE progress and cooperative cancellation.
+- Published Draft 2020-12 schemas and entirely synthetic fixtures.
+- PyInstaller desktop bundles plus tag-driven cross-platform GitHub Releases with
+  optional macOS signing and notarization.
 
 ## Architecture
 
@@ -47,6 +62,10 @@ CLI / TUI / GUI / Web
           +-- auth.py       Spotify OAuth client
           +-- fetcher.py    API access, pagination, normalization
           +-- exporter.py   CSV and JSON persistence
+          +-- archive.py    SQLite history and schema versioning
+          +-- insights.py   comparisons, search, and local reports
+          +-- jobs.py       background Web export orchestration
+          +-- resume.py     manifest-backed checkpoints
 ```
 
 `cli.py`, `tui.py`, `gui.py`, and `web.py` remain presentation layers. The compatibility
@@ -66,8 +85,11 @@ uv run pre-commit run --all-files
 
 ## Possible future work
 
-These are enhancements rather than current correctness gaps:
+These are intentionally deferred rather than current correctness gaps:
 
-1. Extend streaming to other datasets if their Spotify API result sizes grow materially.
-2. Add opt-in audio-feature exports if Spotify API availability and policy allow it.
-3. Package signed desktop installers for macOS, Windows, and Linux.
+1. Add schemas for every remaining normalized dataset as consumers request strict
+   contracts.
+2. Add platform-native installers and store distribution on top of the existing bundles.
+3. Enable signed/notarized public macOS artifacts after Apple credentials are configured.
+4. Add audio-derived features only if Spotify officially restores an API that permits
+   them for this application mode.

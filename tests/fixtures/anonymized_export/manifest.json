@@ -1,0 +1,30 @@
+{
+  "request": {
+    "data_type": "all",
+    "format": "json",
+    "time_range": "medium_term",
+    "out_dir": "/tmp/synthetic-spotify-export",
+    "output_mode": "overwrite",
+    "archive_path": null
+  },
+  "output_directory": "/tmp/synthetic-spotify-export",
+  "schema_version": 2,
+  "application_version": "0.3.0",
+  "started_at": "2026-07-25T10:00:00Z",
+  "completed_at": "2026-07-25T10:00:02Z",
+  "resumed_from": null,
+  "status": "completed",
+  "datasets": {
+    "liked_songs": {
+      "records": 1,
+      "files": ["/tmp/synthetic-spotify-export/liked_songs.json"]
+    },
+    "recently_played": {
+      "records": 1,
+      "files": ["/tmp/synthetic-spotify-export/recently_played.json"]
+    }
+  },
+  "reports": [],
+  "warnings": [],
+  "errors": []
+}

@@ -1,0 +1,13 @@
+[
+  {
+    "played_at": "2026-07-25T10:00:00Z",
+    "context_uri": "spotify:playlist:synthetic-playlist-001",
+    "track_id": "synthetic-track-001",
+    "track_name": "Synthetic Morning",
+    "artists": "Example Artist",
+    "album": "Fixture Album",
+    "duration_ms": 183000,
+    "popularity": null,
+    "track_url": "https://open.spotify.com/track/synthetic-track-001"
+  }
+]

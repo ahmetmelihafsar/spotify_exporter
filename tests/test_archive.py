@@ -3,7 +3,12 @@ import sqlite3
 
 import pytest
 
-from spotify_exporter.archive import ArchiveStore, delete_archive, record_key
+from spotify_exporter.archive import (
+    ArchiveSchemaError,
+    ArchiveStore,
+    delete_archive,
+    record_key,
+)
 
 
 def test_archive_deduplicates_records_and_preserves_run_snapshots(tmp_path) -> None:
@@ -138,3 +143,16 @@ def test_delete_archive_refuses_unrecognized_database(tmp_path) -> None:
         delete_archive(foreign_path)
 
     assert foreign_path.exists()
+
+
+def test_archive_refuses_a_future_schema_version(tmp_path) -> None:
+    archive_path = tmp_path / "future.sqlite3"
+    archive = ArchiveStore(archive_path)
+    archive.connection.execute(
+        "UPDATE archive_metadata SET value = '999' WHERE key = 'schema_version'"
+    )
+    archive.connection.commit()
+    archive.close()
+
+    with pytest.raises(ArchiveSchemaError, match="version 999 is unsupported"):
+        ArchiveStore(archive_path)

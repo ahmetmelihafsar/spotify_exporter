@@ -1,0 +1,131 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/ahmetmelihafsar/spotify_exporter/schemas/manifest.schema.json",
+  "title": "Spotify Exporter manifest schema version 2",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "request",
+    "output_directory",
+    "schema_version",
+    "application_version",
+    "started_at",
+    "completed_at",
+    "resumed_from",
+    "status",
+    "datasets",
+    "reports",
+    "warnings",
+    "errors"
+  ],
+  "properties": {
+    "request": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "data_type",
+        "format",
+        "time_range",
+        "out_dir",
+        "output_mode",
+        "archive_path"
+      ],
+      "properties": {
+        "data_type": {
+          "enum": [
+            "liked_songs",
+            "playlists",
+            "top_tracks",
+            "top_artists",
+            "recently_played",
+            "saved_albums",
+            "followed_artists",
+            "saved_shows",
+            "saved_episodes",
+            "saved_audiobooks",
+            "all"
+          ]
+        },
+        "format": {
+          "enum": ["csv", "json", "both"]
+        },
+        "time_range": {
+          "enum": ["short_term", "medium_term", "long_term"]
+        },
+        "out_dir": {
+          "type": "string"
+        },
+        "output_mode": {
+          "enum": ["timestamped", "fail", "overwrite", "resume"]
+        },
+        "archive_path": {
+          "type": ["string", "null"]
+        }
+      }
+    },
+    "output_directory": {
+      "type": "string"
+    },
+    "schema_version": {
+      "const": 2
+    },
+    "application_version": {
+      "type": "string"
+    },
+    "started_at": {
+      "type": "string"
+    },
+    "completed_at": {
+      "type": ["string", "null"]
+    },
+    "resumed_from": {
+      "type": ["string", "null"]
+    },
+    "status": {
+      "enum": ["running", "completed", "partial", "failed", "cancelled"]
+    },
+    "datasets": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/dataset"
+      }
+    },
+    "reports": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "errors": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "$defs": {
+    "dataset": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["records", "files"],
+      "properties": {
+        "records": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

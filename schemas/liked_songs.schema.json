@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/ahmetmelihafsar/spotify_exporter/schemas/liked_songs.schema.json",
+  "title": "Spotify Exporter liked songs schema version 2",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "added_at",
+      "id",
+      "name",
+      "artists",
+      "album",
+      "duration_ms",
+      "popularity",
+      "url"
+    ],
+    "properties": {
+      "added_at": {"type": "string"},
+      "id": {"type": "string"},
+      "name": {"type": "string"},
+      "artists": {"type": "string"},
+      "album": {"type": "string"},
+      "duration_ms": {"type": "integer", "minimum": 0},
+      "popularity": {"type": ["integer", "null"], "minimum": 0, "maximum": 100},
+      "url": {"type": "string"}
+    }
+  }
+}

@@ -13,6 +13,11 @@ from uuid import uuid4
 from platformdirs import user_data_path
 
 ArchiveRunStatus = Literal["running", "completed", "partial", "failed", "cancelled"]
+ARCHIVE_SCHEMA_VERSION = 1
+
+
+class ArchiveSchemaError(RuntimeError):
+    """Raised when an archive requires an unsupported migration."""
 
 
 def default_archive_path() -> Path:
@@ -55,9 +60,14 @@ class ArchiveStore:
         self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         self.connection = sqlite3.connect(self.path)
         os.chmod(self.path, 0o600)
-        self.connection.execute("PRAGMA foreign_keys = ON")
-        self.connection.execute("PRAGMA journal_mode = WAL")
-        self._initialize_schema()
+        try:
+            self.connection.execute("PRAGMA foreign_keys = ON")
+            self.connection.execute("PRAGMA journal_mode = WAL")
+            self._initialize_schema()
+            self._validate_schema_version()
+        except BaseException:
+            self.connection.close()
+            raise
 
     def begin_run(self, request: dict[str, Any], output_directory: str) -> str:
         """Create a running archive entry and return its opaque run id."""
@@ -227,6 +237,26 @@ class ArchiveStore:
             ON CONFLICT(key) DO NOTHING;
             """
         )
+        self.connection.commit()
+
+    def _validate_schema_version(self) -> None:
+        """Reject archives newer than this application can safely understand."""
+        row = self.connection.execute(
+            """
+            SELECT value FROM archive_metadata
+            WHERE key = 'schema_version'
+            """
+        ).fetchone()
+        try:
+            version = int(row[0]) if row is not None else 0
+        except (TypeError, ValueError) as exc:
+            raise ArchiveSchemaError("Archive schema version is invalid.") from exc
+        if version != ARCHIVE_SCHEMA_VERSION:
+            raise ArchiveSchemaError(
+                f"Archive schema version {version} is unsupported; "
+                f"this application supports version {ARCHIVE_SCHEMA_VERSION}."
+            )
+        self.connection.execute(f"PRAGMA user_version = {ARCHIVE_SCHEMA_VERSION}")
         self.connection.commit()
 
 

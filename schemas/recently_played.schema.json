@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/ahmetmelihafsar/spotify_exporter/schemas/recently_played.schema.json",
+  "title": "Spotify Exporter recent plays schema version 2",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "played_at",
+      "context_uri",
+      "track_id",
+      "track_name",
+      "artists",
+      "album",
+      "duration_ms",
+      "popularity",
+      "track_url"
+    ],
+    "properties": {
+      "played_at": {"type": "string"},
+      "context_uri": {"type": "string"},
+      "track_id": {"type": "string"},
+      "track_name": {"type": "string"},
+      "artists": {"type": "string"},
+      "album": {"type": "string"},
+      "duration_ms": {"type": ["integer", "null"], "minimum": 0},
+      "popularity": {"type": ["integer", "null"], "minimum": 0, "maximum": 100},
+      "track_url": {"type": "string"}
+    }
+  }
+}

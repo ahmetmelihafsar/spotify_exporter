@@ -99,6 +99,9 @@ For exact Dashboard steps, Development Mode limits, callback behavior, and fixes
 Spotify's “HTTPS required”, “insecure redirect”, and “invalid redirect URI” messages,
 read [Spotify setup and authentication](docs/SPOTIFY_SETUP.md).
 
+Published data contracts and synthetic examples are documented in
+[Export schema contracts](docs/SCHEMA.md).
+
 `.env` is ignored by Git. OAuth tokens are stored with restricted permissions in the
 operating system's per-user cache directory rather than in the repository.
 
@@ -369,3 +372,21 @@ uv run pre-commit run --all-files
 All business logic belongs in `SpotifyExporterCore` and its helper modules. Interface
 modules only translate user input into `ExportRequest` instances and present results.
 Python modules are limited to 650 lines by a pre-commit architecture check.
+
+## Desktop bundles and releases
+
+Build the native GUI locally with:
+
+```bash
+./scripts/build_desktop.sh
+```
+
+On macOS this creates `dist/Spotify Exporter.app`; Linux and Windows produce onedir
+bundles. The build uses the locked PyInstaller and PySide6 versions. A launch smoke test
+should be run on the target platform before distribution.
+
+Pushing a `v*` tag runs the Release workflow on macOS, Linux, and Windows, repeats the
+test suite, packages the native applications, builds wheel/sdist artifacts, and creates a
+GitHub Release. macOS artifacts remain unsigned unless all documented Apple secrets are
+configured; when present, the workflow signs with hardened runtime, notarizes, and
+staples before packaging. See [Releasing Spotify Exporter](docs/RELEASING.md).
