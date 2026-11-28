@@ -27,6 +27,7 @@ SPOTIFY_SCOPES = (
 )
 
 _AUTH_LOCK = Lock()
+_PLACEHOLDER_CLIENT_IDS = {"your_client_id", "your_client_id_here"}
 
 
 class SpotifySetupError(ValueError):
@@ -82,6 +83,11 @@ def load_spotify_setup() -> SpotifySetup:
         raise SpotifySetupError(
             "SPOTIPY_CLIENT_ID is missing. Create a Spotify Developer app, select "
             "Web API, then paste its Client ID into the desktop app or add it to .env."
+        )
+
+    if client_id.casefold() in _PLACEHOLDER_CLIENT_IDS:
+        raise SpotifySetupError(
+            "Replace the SPOTIPY_CLIENT_ID placeholder with your Spotify Developer app Client ID."
         )
 
     callback_port = _validate_loopback_redirect(redirect_uri)
@@ -197,6 +203,7 @@ def save_spotify_client_id(client_id: str) -> Path:
     normalized_client_id = client_id.strip()
     if (
         not normalized_client_id
+        or normalized_client_id.casefold() in _PLACEHOLDER_CLIENT_IDS
         or len(normalized_client_id) > 256
         or any(character in normalized_client_id for character in "\r\n=")
     ):

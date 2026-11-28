@@ -101,6 +101,9 @@ the first export, output management, Overview, Browse, and Changes.
    uv run spotify-cli --check-setup
    ```
 
+This check validates the local settings and callback port. Spotify verifies the
+Client ID and account access when you authorize the first export in your browser.
+
 Every interface also exposes the same guidance where it is needed:
 
 - `spotify-cli --setup-guide` prints the complete setup steps.

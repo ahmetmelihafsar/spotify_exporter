@@ -48,6 +48,13 @@ def test_missing_client_id_has_actionable_error(mock_load_dotenv) -> None:
     )
 
 
+@pytest.mark.parametrize("placeholder", ["your_client_id", "YOUR_CLIENT_ID_HERE"])
+def test_sample_client_id_is_rejected(monkeypatch, placeholder: str) -> None:
+    monkeypatch.setenv("SPOTIPY_CLIENT_ID", placeholder)
+    with pytest.raises(SpotifySetupError, match="Replace the SPOTIPY_CLIENT_ID placeholder"):
+        inspect_spotify_setup()
+
+
 def test_client_id_can_be_saved_for_packaged_apps(monkeypatch, tmp_path) -> None:
     config_path = tmp_path / "config" / "settings.env"
     monkeypatch.setattr("spotify_exporter.auth.spotify_config_path", lambda: config_path)
@@ -65,7 +72,7 @@ def test_client_id_can_be_saved_for_packaged_apps(monkeypatch, tmp_path) -> None
     assert loaded_client_id == "client-id"
 
 
-@pytest.mark.parametrize("client_id", ["", "line\nbreak", "invalid=value"])
+@pytest.mark.parametrize("client_id", ["", "line\nbreak", "invalid=value", "your_client_id_here"])
 def test_invalid_gui_client_id_is_rejected(client_id) -> None:
     with pytest.raises(SpotifySetupError, match="valid Spotify Client ID"):
         save_spotify_client_id(client_id)
